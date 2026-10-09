@@ -14,6 +14,9 @@ app.use(cors());
 app.use(express.json());
 
 app.use('/api/students', require('./routes/studentRoutes'));
+app.use('/api/advising', require('./routes/advisingRoutes')); //      Req 50-53
+app.use('/api/academic', require('./routes/academicRoutes')); //      Req 54-56, 59, 61
+app.use('/api/preferences', require('./routes/preferenceRoutes')); // Req 57-58
 
 mongoose
   .connect(MONGO_URI)
