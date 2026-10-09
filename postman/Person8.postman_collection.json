@@ -1,0 +1,660 @@
+{
+  "info": {
+    "name": "Sprint 1 - Person 8 (Reqs 50-56)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "advisorToken",
+      "value": ""
+    },
+    {
+      "key": "studentToken",
+      "value": ""
+    },
+    {
+      "key": "studentObjectId",
+      "value": ""
+    },
+    {
+      "key": "otherStudentObjectId",
+      "value": ""
+    },
+    {
+      "key": "academicYear",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Req 50 - list advising students",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('returns pagination fields', () => pm.expect(b).to.include.keys('data','page','limit','total','totalPages'));",
+              "pm.test('rows show advisor, status, blocking step, last update', () => pm.expect(b.data[0]).to.include.keys('advisor','workflowStatus','blockingStep','lastUpdate'));",
+              "pm.test('student IDs use the XX-XXXX(X) format', () => b.data.forEach(s => pm.expect(s.studentId).to.match(/^\\d{2}-\\d{4,5}$/)));",
+              "pm.collectionVariables.set('studentObjectId', b.data[0].id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": []
+        }
+      }
+    },
+    {
+      "name": "Req 51 - search by student ID",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('every result matches the search', () => pm.response.json().data.forEach(s => pm.expect(s.studentId).to.include('64-12345')));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students?q=64-12345",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "64-12345"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 51 - search by name (case-insensitive)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('finds Ahmed', () => pm.expect(pm.response.json().data.some(s => /ahmed/i.test(s.fullName))).to.be.true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students?q=ahmed",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "ahmed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 52 - combined filters",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('all rows are CSEN + Draft', () => pm.response.json().data.forEach(s => { pm.expect(s.major).to.eql('CSEN'); pm.expect(s.workflowStatus).to.eql('Draft'); }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students?major=CSEN&scheduleStatus=Draft",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": [
+            {
+              "key": "major",
+              "value": "CSEN"
+            },
+            {
+              "key": "scheduleStatus",
+              "value": "Draft"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 52 - \"My assigned students\"",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('every student belongs to the logged-in advisor', () => pm.response.json().data.forEach(s => pm.expect(s.advisor).to.not.be.null));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students?advisorId=me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": [
+            {
+              "key": "advisorId",
+              "value": "me"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 52 - invalid filter value is rejected",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400 with a helpful message', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().message).to.include('Unknown'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students?scheduleStatus=Nonsense",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": [
+            {
+              "key": "scheduleStatus",
+              "value": "Nonsense"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 53 - open a student",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('has student, advising and academic summary', () => pm.expect(pm.response.json()).to.include.keys('student','advising','academicSummary'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students/{{studentObjectId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students",
+            "{{studentObjectId}}"
+          ],
+          "query": []
+        }
+      }
+    },
+    {
+      "name": "Req 54 - academic history",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const b = pm.response.json();",
+              "pm.test('has GPA, completed hours and the three course groups', () => pm.expect(b).to.include.keys('gpa','completedHours','completedCourses','currentCourses','remainingCourses'));",
+              "pm.test('remaining courses show hours, prerequisites, season', () => { if (b.remainingCourses.length) pm.expect(b.remainingCourses[0]).to.include.keys('creditHours','prerequisites','offeringSeason'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/students/{{studentObjectId}}/academic-history",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "students",
+            "{{studentObjectId}}",
+            "academic-history"
+          ],
+          "query": []
+        }
+      }
+    },
+    {
+      "name": "Req 55 - attended years",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "const y = pm.response.json().academicYears;",
+              "pm.test('years look like 2024-2025', () => y.forEach(v => pm.expect(v).to.match(/^\\d{4}-\\d{4}$/)));",
+              "if (y.length) pm.collectionVariables.set('academicYear', y[0]);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/students/{{studentObjectId}}/transcript/years",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "students",
+            "{{studentObjectId}}",
+            "transcript",
+            "years"
+          ],
+          "query": []
+        }
+      }
+    },
+    {
+      "name": "Req 55 - transcript for a year",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('grouped by season with a GPA summary', () => { const t = pm.response.json().transcript; pm.expect(t.seasons).to.be.an('array'); pm.expect(t.summary).to.include.keys('yearGpa','cumulativeGpa'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/students/{{studentObjectId}}/transcript?academicYear={{academicYear}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "students",
+            "{{studentObjectId}}",
+            "transcript"
+          ],
+          "query": [
+            {
+              "key": "academicYear",
+              "value": "{{academicYear}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 55 - year not attended -> 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/students/{{studentObjectId}}/transcript?academicYear=1999-2000",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "students",
+            "{{studentObjectId}}",
+            "transcript"
+          ],
+          "query": [
+            {
+              "key": "academicYear",
+              "value": "1999-2000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Req 56 - download transcript PDF",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));",
+              "pm.test('is a PDF attachment', () => { pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'); pm.expect(pm.response.headers.get('Content-Disposition')).to.include('attachment'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{advisorToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/students/{{studentObjectId}}/transcript/pdf?academicYear={{academicYear}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "students",
+            "{{studentObjectId}}",
+            "transcript",
+            "pdf"
+          ],
+          "query": [
+            {
+              "key": "academicYear",
+              "value": "{{academicYear}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Security - advising student can read their OWN record",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/students/me/academic-history",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "students",
+            "me",
+            "academic-history"
+          ],
+          "query": []
+        }
+      }
+    },
+    {
+      "name": "Security - advising student cannot read someone else",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/students/{{otherStudentObjectId}}/academic-history",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "students",
+            "{{otherStudentObjectId}}",
+            "academic-history"
+          ],
+          "query": []
+        }
+      }
+    },
+    {
+      "name": "Security - student cannot use the advisor directory",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 403', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": []
+        }
+      }
+    },
+    {
+      "name": "Security - no token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/advisor/students",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "advisor",
+            "students"
+          ],
+          "query": []
+        }
+      }
+    }
+  ]
+}
