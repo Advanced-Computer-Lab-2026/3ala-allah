@@ -1,8 +1,9 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const userSchema = new mongoose.Schema({
+    _id: { type: String }, // Using UUID strings as per P1, P3, P5
     guc_email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-    password_hash: { type: String, required: true },
+    password_hash: { type: String, required: true, select: false }, // select: false hides password from API responses
     full_name: { type: String, required: true },
     role: {
         type: String,
@@ -23,4 +24,4 @@ userSchema.pre('save', function(next) {
     next();
 });
 
-module.exports = mongoose.model('User', userSchema);
+export default mongoose.model('User', userSchema);

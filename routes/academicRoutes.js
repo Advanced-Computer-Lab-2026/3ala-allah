@@ -1,6 +1,6 @@
-const express = require('express');
+import express from 'express';
 const router = express.Router();
-const academicController = require('../controllers/academicController');
+import * as academicController from '../controllers/academicController.js';
 
 // Req 57: View academic history
 router.get('/history/:studentId', academicController.getStudentAcademicHistory);
@@ -14,4 +14,4 @@ router.get('/preferences/:studentId', academicController.getStudentPreferences);
 // Req 60: Student updates preferences
 router.post('/preferences/:studentId', academicController.updateStudentPreferences);
 
-module.exports = router;
+export default router;

@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const schedulingPreferenceSchema = new mongoose.Schema({
     student_id: {
@@ -16,4 +16,4 @@ const schedulingPreferenceSchema = new mongoose.Schema({
     created_at: { type: Date, default: Date.now }
 });
 
-module.exports = mongoose.model('SchedulingPreference', schedulingPreferenceSchema);
+export default mongoose.model('SchedulingPreference', schedulingPreferenceSchema);

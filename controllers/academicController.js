@@ -1,7 +1,7 @@
-const AcademicRecord = require('../models/AcademicRecord');
-const SchedulingPreference = require('../models/SchedulingPreference');
+import AcademicRecord from '../models/AcademicRecord.js';
+import SchedulingPreference from '../models/SchedulingPreference.js';
 
-exports.getStudentAcademicHistory = async (req, res) => {
+export const getStudentAcademicHistory = async (req, res) => {
     try {
         const { studentId } = req.params;
         const history = await AcademicRecord.find({ student_id: studentId }).sort({ academic_year: -1 });
@@ -11,7 +11,7 @@ exports.getStudentAcademicHistory = async (req, res) => {
     }
 };
 
-exports.getTranscript = async (req, res) => {
+export const getTranscript = async (req, res) => {
     try {
         const { studentId, year } = req.query;
         const records = await AcademicRecord.find({
@@ -19,7 +19,6 @@ exports.getTranscript = async (req, res) => {
             academic_year: year
         });
 
-        // Basic aggregation for transcript summary
         const summary = {
             studentId,
             year,
@@ -34,7 +33,7 @@ exports.getTranscript = async (req, res) => {
     }
 };
 
-exports.getStudentPreferences = async (req, res) => {
+export const getStudentPreferences = async (req, res) => {
     try {
         const { studentId } = req.params;
         const preferences = await SchedulingPreference.find({ student_id: studentId });
@@ -44,7 +43,7 @@ exports.getStudentPreferences = async (req, res) => {
     }
 };
 
-exports.updateStudentPreferences = async (req, res) => {
+export const updateStudentPreferences = async (req, res) => {
     try {
         const { studentId } = req.params;
         const { preference_type, value, priority } = req.body;

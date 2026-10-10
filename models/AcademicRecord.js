@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const academicRecordSchema = new mongoose.Schema({
     student_id: {
@@ -17,4 +17,4 @@ const academicRecordSchema = new mongoose.Schema({
     }
 });
 
-module.exports = mongoose.model('AcademicRecord', academicRecordSchema);
+export default mongoose.model('AcademicRecord', academicRecordSchema);

@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const advisorAssignmentSchema = new mongoose.Schema({
     student_id: {
@@ -15,4 +15,4 @@ const advisorAssignmentSchema = new mongoose.Schema({
     removed_at: { type: Date, nullable: true }
 });
 
-module.exports = mongoose.model('AdvisorAssignment', advisorAssignmentSchema);
+export default mongoose.model('AdvisorAssignment', advisorAssignmentSchema);

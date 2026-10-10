@@ -1,20 +1,8 @@
-const nodemailer = require('nodemailer');
+import nodemailer from 'nodemailer';
 
-// Mock Notification Service for Sprint 1
-// In a real production environment, we would use a real SMTP server or service like SendGrid.
 const notificationService = {
     sendEmail: async (to, subject, text) => {
         console.log(`[MOCK EMAIL SENT] To: ${to} | Subject: ${subject} | Body: ${text}`);
-
-        // To implement real email, uncomment the block below and configure your transporter
-        /*
-        let transporter = nodemailer.createTransport({
-            service: 'gmail',
-            auth: { user: 'your-email@gmail.com', pass: 'your-app-password' }
-        });
-        await transporter.sendMail({ from: '"GUC Scheduling" <no-reply@guc.edu.eg>', to, subject, text });
-        */
-
         return { success: true };
     },
 
@@ -28,4 +16,4 @@ const notificationService = {
     }
 };
 
-module.exports = notificationService;
+export default notificationService;
