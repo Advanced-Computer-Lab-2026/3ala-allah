@@ -1,8 +1,9 @@
-import mongoose from 'mongoose';
+const mongoose = require('mongoose');
 
 const academicRecordSchema = new mongoose.Schema({
+    _id: { type: String }, // UUID String
     student_id: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: String, // UUID String
         ref: 'StudentProfile',
         required: true
     },
@@ -17,4 +18,10 @@ const academicRecordSchema = new mongoose.Schema({
     }
 });
 
-export default mongoose.model('AcademicRecord', academicRecordSchema);
+const AcademicRecord = mongoose.model('AcademicRecord', academicRecordSchema);
+
+AcademicRecord.init = async function() {
+    console.log('AcademicRecord model initialized');
+};
+
+module.exports = AcademicRecord;

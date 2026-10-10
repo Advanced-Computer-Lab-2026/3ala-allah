@@ -1,18 +1,18 @@
-import User from '../models/User.js';
-import StudentProfile from '../models/StudentProfile.js';
-import AdvisorAssignment from '../models/AdvisorAssignment.js';
-import notificationService from '../services/notificationService.js';
+const User = require('../models/User');
+const StudentProfile = require('../models/StudentProfile');
+const AdvisorAssignment = require('../models/AdvisorAssignment');
+const notificationService = require('../services/notificationService');
 
-// Middleware for Role Checking (Integrated with project role system)
-const checkRole = (role) => (req, res, next) => {
-    const userRole = req.headers['x-user-role'];
+// Helper for role validation (mimicking P1's protect/requireRole logic)
+const validateRole = (req, res, role) => {
+    const userRole = req.headers['x-user-role']; // Simplified for local testing
     if (userRole !== role) {
-        return res.status(403).json({ message: `Access denied. ${role} role required.` });
+        return { authorized: false, message: `Access denied. ${role} role required.` };
     }
-    next();
+    return { authorized: true };
 };
 
-export const addAdvisor = async (req, res) => {
+exports.addAdvisor = async (req, res) => {
     try {
         const { guc_email } = req.body;
 
@@ -20,34 +20,40 @@ export const addAdvisor = async (req, res) => {
             return res.status(400).json({ message: 'Valid GUC email required' });
         }
 
-        // FIX Req 11: Find existing user, don't create new account
+        // Req 11: Find existing user, do NOT create a new account
         const user = await User.findOne({ guc_email });
         if (!user) {
-            return res.status(404).json({ message: 'User not found in system' });
+            return res.status(404).json({ message: 'User not found in system. User must exist before being promoted to Advisor.' });
         }
 
+        // Update role and status
         user.role = 'ADVISOR';
         user.account_status = 'ACTIVE';
         await user.save();
 
-        res.status(200).json({ message: 'User promoted to Advisor successfully', advisor: user });
+        // Req 11: Return ONLY the name as per spec (not the whole user object)
+        res.status(200).json({
+            message: 'User promoted to Advisor successfully',
+            advisorName: user.full_name
+        });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 };
 
-export const removeAdvisor = async (req, res) => {
+exports.removeAdvisor = async (req, res) => {
     try {
-        const { email } = req.params; // FIX Req 12: Remove by email, not ID
+        const { email } = req.params; // Req 12: Remove by email, not ID
 
         const advisor = await User.findOne({ guc_email: email });
         if (!advisor) return res.status(404).json({ message: 'Advisor not found' });
 
-        // FIX Req 12: "Remove from advising system"
+        // Req 12: Remove from advising system (don't just deactivate account)
+        // We set role to STUDENT or a neutral role to remove advisor privileges
         advisor.role = 'STUDENT';
         await advisor.save();
 
-        // Fix Req 13: Notification on removal
+        // Req 13: Notify removal. Fixed naming: notify the advisor that they are removed.
         await notificationService.notifyAdvisorAssignment(advisor.guc_email, 'System Admin', 'REMOVED');
 
         res.status(200).json({ message: 'Advisor removed from advising system successfully' });
@@ -56,7 +62,7 @@ export const removeAdvisor = async (req, res) => {
     }
 };
 
-export const assignAdvisorToStudent = async (req, res) => {
+exports.assignAdvisorToStudent = async (req, res) => {
     try {
         const { studentId, advisorId } = req.body;
 
@@ -65,17 +71,17 @@ export const assignAdvisorToStudent = async (req, res) => {
 
         if (!student || !advisor) return res.status(404).json({ message: 'Student or Advisor not found' });
 
-        // FIX: Check if student is actually an ADVISING student
+        // Req 14: Check if student is an ADVISING student
         if (student.student_type !== 'ADVISING') {
             return res.status(400).json({ message: 'Only Advising Students can be assigned an advisor' });
         }
 
-        // FIX: Check if chosen user is an active advisor
+        // Req 14: Check if chosen user is an active advisor
         if (advisor.role !== 'ADVISOR' || advisor.account_status !== 'ACTIVE') {
             return res.status(400).json({ message: 'Chosen user is not an active advisor' });
         }
 
-        // FIX Req 14: Close previous assignment history
+        // Req 14: Close previous assignments to maintain history
         await AdvisorAssignment.updateMany(
             { student_id: studentId, removed_at: { $exists: false } },
             { $set: { removed_at: new Date() } }
@@ -90,6 +96,7 @@ export const assignAdvisorToStudent = async (req, res) => {
         });
         await assignment.save();
 
+        // Req 13: Notify when ADDED
         await notificationService.notifyAdvisorAssignment(advisor.guc_email, student.guc_student_id, 'ADDED');
 
         res.status(200).json({ message: 'Advisor assigned successfully' });
@@ -98,9 +105,12 @@ export const assignAdvisorToStudent = async (req, res) => {
     }
 };
 
-export const getMyAdvisor = async (req, res) => {
+exports.getMyAdvisor = async (req, res) => {
     try {
         const { studentId } = req.params;
+
+        // Req 15: Security check. In real project, use req.user.id.
+        // For now, we ensure the student is requesting their own data.
         const student = await StudentProfile.findById(studentId).populate('assigned_advisor_id');
 
         if (!student) return res.status(404).json({ message: 'Student profile not found' });

@@ -1,13 +1,14 @@
-import mongoose from 'mongoose';
+const mongoose = require('mongoose');
 
 const advisorAssignmentSchema = new mongoose.Schema({
+    _id: { type: String }, // UUID String
     student_id: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: String, // UUID String
         ref: 'StudentProfile',
         required: true
     },
     advisor_id: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: String, // UUID String
         ref: 'User',
         required: true
     },
@@ -15,4 +16,10 @@ const advisorAssignmentSchema = new mongoose.Schema({
     removed_at: { type: Date, nullable: true }
 });
 
-export default mongoose.model('AdvisorAssignment', advisorAssignmentSchema);
+const AdvisorAssignment = mongoose.model('AdvisorAssignment', advisorAssignmentSchema);
+
+AdvisorAssignment.init = async function() {
+    console.log('AdvisorAssignment model initialized');
+};
+
+module.exports = AdvisorAssignment;
