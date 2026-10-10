@@ -1,17 +1,16 @@
 const express = require('express');
+const { protect, requireRole } = require('../middleware/auth');
+const { handleErrors } = require('../services/httpError');
+const c = require('../controllers/advisorController');
+
 const router = express.Router();
-const advisorController = require('../controllers/advisorController');
+router.use(protect);
 
-// Req 11: Add advisor (Coordinator only)
-router.post('/add', advisorController.addAdvisor);
+router.get('/', requireRole('COORDINATOR'), c.listAdvisors); //                   advisor list for the Coordinator screen
+router.post('/add', requireRole('COORDINATOR'), c.addAdvisor); //                  Req 11 (+13)
+router.delete('/remove/:email', requireRole('COORDINATOR'), c.removeAdvisor); //   Req 12 (+13)
+router.post('/assign', requireRole('COORDINATOR'), c.assignAdvisor); //            Req 14
+router.get('/my-advisor', requireRole('STUDENT'), c.getMyAdvisor); //              Req 15
 
-// Req 12: Remove advisor (Coordinator only)
-router.delete('/remove/:email', advisorController.removeAdvisor);
-
-// Req 14: Assign advisor to student (Coordinator only)
-router.post('/assign', advisorController.assignAdvisorToStudent);
-
-// Req 15: Student views their assigned advisor (Student only)
-router.get('/my-advisor/:studentId', advisorController.getMyAdvisor);
-
+router.use(handleErrors);
 module.exports = router;

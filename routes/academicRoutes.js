@@ -1,21 +1,18 @@
 const express = require('express');
+const { protect, requireRole } = require('../middleware/auth');
+const { handleErrors } = require('../services/httpError');
+const c = require('../controllers/academicController');
+
 const router = express.Router();
-const academicController = require('../controllers/academicController');
-const { validateRole } = require('../controllers/advisorController');
+router.use(protect);
 
-// Req 57: View academic history
-router.get('/history/:studentId', validateRole('ADVISOR'), academicController.getStudentAcademicHistory);
+// Advising Student — own data only (the id comes from the login, not the URL)
+router.get('/preferences', requireRole('STUDENT'), c.getMyPreferences); //                        view my own
+router.put('/preferences', requireRole('STUDENT'), c.updateMyPreferences); //                     Req 57
 
-// Req 58: View transcript for specific year
-router.get('/transcript', validateRole('ADVISOR'), academicController.getTranscript);
+// Advisor (assigned students only) / Coordinator (any advising student)
+router.get('/preferences/:studentId', requireRole('ADVISOR', 'COORDINATOR'), c.getStudentPreferences); //   Req 58
+router.get('/failed-unattended/:studentId', requireRole('ADVISOR', 'COORDINATOR'), c.getFailedAndUnattended); // Req 61
 
-// Req 61: View failed/unattended courses (Advisor only)
-router.get('/failed-unattended/:studentId', validateRole('ADVISOR'), academicController.getFailedAndUnattended);
-
-// Req 61: Advisor views student preferences
-router.get('/preferences/:studentId', validateRole('ADVISOR'), academicController.getStudentPreferences);
-
-// Req 60: Student updates preferences (Student only)
-router.post('/preferences/:studentId', validateRole('STUDENT'), academicController.updateStudentPreferences);
-
+router.use(handleErrors);
 module.exports = router;

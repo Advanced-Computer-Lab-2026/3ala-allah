@@ -1,32 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+// Advising Student — Req 15: name and GUC email of my advisor. The server knows who I am from my login.
+import React, { useEffect, useState } from 'react';
+import api, { errorMessage } from '../Catalogue/api';
 
-const MyAdvisor = ({ studentId }) => {
-    const [advisor, setAdvisor] = useState(null);
-    const [error, setError] = useState('');
+export default function MyAdvisor() {
+  const [advisor, setAdvisor] = useState(null);
+  const [error, setError] = useState('');
 
-    useEffect(() => {
-        const fetchAdvisor = async () => {
-            try {
-                const res = await axios.get(`/api/advisors/my-advisor/${studentId}`);
-                setAdvisor(res.data);
-            } catch (err) {
-                setError(err.response?.data?.message || 'Error fetching advisor');
-            }
-        };
-        if (studentId) fetchAdvisor();
-    }, [studentId]);
+  useEffect(() => {
+    api.get('/advisors/my-advisor').then((r) => setAdvisor(r.data)).catch((err) => setError(errorMessage(err)));
+  }, []);
 
-    if (error) return <div className="advisor-error">{error}</div>;
-    if (!advisor) return <div className="advisor-loading">Loading advisor info...</div>;
-
-    return (
-        <div className="my-advisor-card">
-            <h3>My Assigned Advisor</h3>
-            <p><strong>Name:</strong> {advisor.advisorName}</p>
-            <p><strong>Email:</strong> {advisor.advisorEmail}</p>
-        </div>
-    );
-};
-
-export default MyAdvisor;
+  if (error) return <div className="advisor-error">{error}</div>;
+  if (!advisor) return <div className="advisor-loading">Loading…</div>;
+  return (
+    <div className="my-advisor-card">
+      <h3>My advisor</h3>
+      <p><strong>Name:</strong> {advisor.advisorName}</p>
+      <p><strong>Email:</strong> {advisor.advisorEmail}</p>
+    </div>
+  );
+}

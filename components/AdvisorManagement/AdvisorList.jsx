@@ -1,55 +1,61 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+// Coordinator — Req 11 (add by GUC email, shows the advisor's full name) and Req 12 (remove by GUC email).
+import React, { useEffect, useState } from 'react';
+import api, { errorMessage } from '../Catalogue/api';
 
-const AdvisorList = () => {
-    const [advisors, setAdvisors] = useState([]);
-    const [newAdvisor, setNewAdvisor] = useState({ guc_email: '', full_name: '', password: '' });
+export default function AdvisorList() {
+  const [advisors, setAdvisors] = useState([]);
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
-    const fetchAdvisors = async () => {
-        try {
-            const res = await axios.get('/api/advisors');
-            setAdvisors(res.data);
-        } catch (err) { console.error('Error fetching advisors', err); }
-    };
+  const load = async () => {
+    try { setAdvisors((await api.get('/advisors')).data); } catch (err) { setError(errorMessage(err)); }
+  };
+  useEffect(() => { load(); }, []);
 
-    const handleAdd = async (e) => {
-        e.preventDefault();
-        try {
-            await axios.post('/api/advisors/add', newAdvisor);
-            alert('Advisor added successfully');
-            setNewAdvisor({ guc_email: '', full_name: '', password: '' });
-            fetchAdvisors();
-        } catch (err) { alert('Error adding advisor'); }
-    };
+  const add = async (e) => {
+    e.preventDefault();
+    setMessage(''); setError('');
+    try {
+      const { data } = await api.post('/advisors/add', { guc_email: email });
+      setMessage(`${data.advisor.full_name} — ${data.message}`);
+      setEmail('');
+      load();
+    } catch (err) { setError(errorMessage(err)); }
+  };
 
-    const handleRemove = async (id) => {
-        if (window.confirm('Are you sure you want to remove this advisor?')) {
-            try {
-                await axios.delete(`/api/advisors/remove/${id}`);
-                alert('Advisor removed');
-                fetchAdvisors();
-            } catch (err) { alert('Error removing advisor'); }
-        }
-    };
+  const remove = async (advisor) => {
+    if (!window.confirm(`Remove ${advisor.full_name} from the advising system? Their students will be unassigned.`)) return;
+    setMessage(''); setError('');
+    try {
+      const { data } = await api.delete(`/advisors/remove/${encodeURIComponent(advisor.guc_email)}`);
+      setMessage(`${advisor.full_name} — ${data.message} (${data.unassigned_students} student(s) unassigned)`);
+      load();
+    } catch (err) { setError(errorMessage(err)); }
+  };
 
-    useEffect(() => { fetchAdvisors(); }, []);
-
-    return (
-        <div className="advisor-management">
-            <h2>Advisor Management</h2>
-            <form onSubmit={handleAdd}>
-                <input placeholder="Email" value={newAdvisor.guc_email} onChange={e => setNewAdvisor({...newAdvisor, guc_email: e.target.value})} />
-                <input placeholder="Full Name" value={newAdvisor.full_name} onChange={e => setNewAdvisor({...newAdvisor, full_name: e.target.value})} />
-                <input type="password" placeholder="Password" value={newAdvisor.password} onChange={e => setNewAdvisor({...newAdvisor, password: e.target.value})} />
-                <button type="submit">Add Advisor</button>
-            </form>
-            <ul>
-                {advisors.map(a => (
-                    <li key={a._id}>{a.full_name} ({a.guc_email}) <button onClick={() => handleRemove(a._id)}>Remove</button></li>
-                ))}
-            </ul>
-        </div>
-    );
-};
-
-export default AdvisorList;
+  return (
+    <div className="advisor-list">
+      <h3>Advisors</h3>
+      <form onSubmit={add}>
+        <input type="email" placeholder="advisor@guc.edu.eg" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <button type="submit">Add advisor</button>
+      </form>
+      {message && <p className="ok">{message}</p>}
+      {error && <p className="error">{error}</p>}
+      <table>
+        <thead><tr><th>Name</th><th>GUC email</th><th>In advising system</th><th /></tr></thead>
+        <tbody>
+          {advisors.map((a) => (
+            <tr key={a.id}>
+              <td>{a.full_name}</td>
+              <td>{a.guc_email}</td>
+              <td>{a.advising_active ? 'Yes' : 'No'}</td>
+              <td>{a.advising_active && <button onClick={() => remove(a)}>Remove</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
