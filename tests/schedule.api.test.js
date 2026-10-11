@@ -14,6 +14,8 @@ const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const GroupAssignment = require('../models/GroupAssignment');
+const AdvisingSchedule = require('../models/AdvisingSchedule');
+const WorkflowAction = require('../models/WorkflowAction');
 const { createSessions } = require('./helpers/session');
 
 const secret = 'schedule-test-secret-32-characters-minimum';
@@ -144,12 +146,67 @@ test('Req 31: Advisor, Coordinator and Administrator may read a named normal stu
   await get('/api/schedule/student/does-not-exist', advisor).expect(404);
 });
 
-test('Req 31: no schedule yet, or an advising student, is a clear 404 and never somebody else\'s data', async () => {
+test('Req 31: no schedule yet is a clear 404 and never somebody else\'s data', async () => {
   const none = await get('/api/schedule/me', omar).expect(404);
   assert.match(none.body.message, /No standard schedule/);
-  const advising = await get('/api/schedule/me', dina).expect(404);
-  assert.match(advising.body.message, /advising schedule/i);
+  const advising = await get('/api/schedule/me', dina).expect(404); // advising student, Not Started, no schedule
+  assert.match(advising.body.message, /not ready yet/i);
   await get(`/api/schedule/student/${dina._id}`, advisor).expect(404);
+});
+
+// An advising student at a given workflow stage, with a schedule of CSEN 301 group A + CSEN 302 group A.
+async function advisingAt(name, actions) {
+  const student = await makeUser(name, 'STUDENT', 'ADVISING');
+  let at = Date.now() - 3600e3;
+  for (const action_type of actions) {
+    await WorkflowAction.collection.insertOne({ student_id: student._id, action_type, performed_by: advisor._id, created_at: new Date(at += 1000) });
+  }
+  await AdvisingSchedule.create({ student_id: student._id, term_id: term._id, created_by: advisor._id,
+    entries: tmplA.entries.map(({ offering_id, course_code, course_name, slot_ids }) => ({ offering_id, course_code, course_name, slot_ids })) });
+  return student;
+}
+const REVIEW = ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW'];
+const PROCESSED = [...REVIEW, 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED', 'PAYMENT_CHOSEN', 'SCHEDULE_PROCESSED'];
+
+test('Req 31: an advising student never sees an incomplete draft; staff may read it at any stage', async () => {
+  for (const [name, actions] of [['Ada NotStarted', []], ['Ada Drafting', ['DRAFT_CREATED']]]) {
+    const student = await advisingAt(name, actions);
+    for (const url of ['/api/schedule/me', '/api/schedule/me/courses', '/api/schedule/me/export']) {
+      const res = await get(url, student).expect(404);
+      assert.match(res.body.message, /not ready yet/i);
+    }
+    for (const viewer of [advisor, coordinator, admin]) {
+      const res = await get(`/api/schedule/student/${student._id}`, viewer).expect(200);
+      assert.equal(res.body.courses.length, 2);
+      assert.equal(res.body.is_final, false);
+    }
+  }
+});
+
+test('Req 31-33: an advising student sees the schedule from Ready for Student Review onwards', async () => {
+  const student = await advisingAt('Ada Reviewing', REVIEW);
+  const res = await get('/api/schedule/me', student).expect(200);
+  assert.equal(res.body.workflow_status, 'Ready for Student Review');
+  assert.equal(res.body.is_final, false);
+  assert.equal(res.body.slots.length, 4);
+  assert.equal(res.body.calendar.find((d) => d.day === 'TUESDAY').is_day_off, true);
+  const courses = await get('/api/schedule/me/courses', student).expect(200);
+  assert.equal(courses.body.total_credit_hours, 7);
+  const one = await get(`/api/schedule/me/courses/${off301._id}`, student).expect(200);
+  assert.equal(one.body.labs[0].room, 'Lab 5');
+  // Not processed yet, so it cannot be downloaded (Req 49), and swaps are for normal students only (Req 34).
+  await get('/api/schedule/me/export?format=csv', student).expect(409);
+  await get('/api/schedule/swap-groups', student).expect(404);
+});
+
+test('Req 31 and 49: a processed advising schedule is final and can be downloaded or printed', async () => {
+  const student = await advisingAt('Ada Processed', PROCESSED);
+  const res = await get('/api/schedule/me', student).expect(200);
+  assert.equal(res.body.workflow_status, 'Processed');
+  assert.equal(res.body.is_final, true);
+  const csv = await get('/api/schedule/me/export?format=csv', student).expect(200);
+  assert.ok(csv.text.includes('Saturday,08:15,09:45,CSEN 301,Algorithms,Lecture,1,C3.101'));
+  await get('/api/schedule/me/export', student).expect(200).expect('Content-Type', /text\/html/);
 });
 
 test('Req 32: registered courses with credit hours and the total', async () => {

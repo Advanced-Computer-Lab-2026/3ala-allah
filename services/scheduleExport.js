@@ -35,7 +35,7 @@ function toHtml(schedule, { studentName = '' } = {}) {
 body{font:14px/1.5 system-ui,sans-serif;margin:24px auto;max-width:900px;padding:0 16px;color:#111}
 table{border-collapse:collapse;width:100%;margin-bottom:8px}th,td{border:1px solid #bbb;padding:6px 8px;text-align:left}th{background:#f1f1f1}
 .off{color:#666;font-style:italic}button{margin:8px 0;padding:8px 14px}@media print{button{display:none}}</style></head><body>
-<h1>Weekly schedule</h1><p>${escapeHtml(studentName)} &middot; ${escapeHtml(schedule.term?.name ?? '')} &middot; ${escapeHtml(g.major)} semester ${escapeHtml(g.semester)}, group ${escapeHtml(g.study_group)}
+<h1>Weekly schedule</h1><p>${escapeHtml(studentName)} &middot; ${escapeHtml(schedule.term?.name ?? '')} &middot; ${g ? `${escapeHtml(g.major)} semester ${escapeHtml(g.semester)}, group ${escapeHtml(g.study_group)}` : 'Advising schedule'}
  &middot; ${escapeHtml(schedule.total_credit_hours)} credit hours</p><button onclick="window.print()">Print</button>${days}</body></html>`;
 }
 

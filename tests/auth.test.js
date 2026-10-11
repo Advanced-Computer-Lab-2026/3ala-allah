@@ -174,6 +174,12 @@ test('cross-origin writes and non-JSON writes are blocked; rate limits are enfor
   await login().expect(429);
 });
 
+test('successful logins do not count toward the login rate limit', async () => {
+  for (let i = 0; i < 15; i++) await login().expect(200);
+  for (let i = 0; i < 10; i++) await login(email, { password: 'WrongPassword123!' }).expect(401);
+  await login().expect(429);
+});
+
 test('production requires a strong secret and HTTPS; its session cookie is Secure', async () => {
   assert.throws(() => createApp({ secret: 'weak' }), /JWT_SECRET/);
   assert.throws(() => createApp({ secret, production: true }), /HTTPS/);

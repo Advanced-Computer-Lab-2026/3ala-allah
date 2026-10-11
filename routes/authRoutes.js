@@ -17,8 +17,8 @@ const dummyHash = bcrypt.hashSync('unusable-account-placeholder', 12);
 
 function createAuthRoutes() {
   const router = express.Router();
-  const limiter = (limit, windowMs = 15 * 60 * 1000) => rateLimit({
-    windowMs, limit, standardHeaders: 'draft-8', legacyHeaders: false,
+  const limiter = (limit, { windowMs = 15 * 60 * 1000, skipSuccessfulRequests = false } = {}) => rateLimit({
+    windowMs, limit, skipSuccessfulRequests, standardHeaders: 'draft-8', legacyHeaders: false,
     message: { message: 'Too many attempts. Please try again later.' },
   });
   const cookieOptions = req => ({ httpOnly: true, sameSite: 'strict',
@@ -26,7 +26,9 @@ function createAuthRoutes() {
 
   router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-  router.post('/login', limiter(10), async (req, res) => {
+  // Only failed attempts count, so people sharing one machine or network (or switching roles) are not
+  // locked out by successful logins, while password guessing is still capped at 10 tries per 15 minutes.
+  router.post('/login', limiter(10, { skipSuccessfulRequests: true }), async (req, res) => {
     const email = normalizeEmail(req.body?.email);
     const password = req.body?.password;
     if (!email || typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
