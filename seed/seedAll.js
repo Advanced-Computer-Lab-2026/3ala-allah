@@ -2,6 +2,7 @@
 //   1. students, advisors, coordinator, administrator + workflow history   (seed/seedStudents.js, Person 3)
 //   2. every CS/DMET course, 10 electives and the academic terms           (seed/seedCatalogue.js, Person 5)
 //   3. a few in-app notifications for every seeded user                    (Req 5, Person 2)
+//   4. a wallet with a refund credit and a payment debit per Advising Student (Req 89, Person 7)
 // Safe to run again. NOTE: seedStudents.js re-creates its users (new ids) on every run, so notifications of
 // the old users are removed and re-created here.   npm run seed:all
 const { execFileSync } = require('node:child_process');
@@ -10,6 +11,8 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const Notification = require('../models/Notification');
+const Wallet = require('../models/Wallet');
+const { creditWallet, debitWallet } = require('../services/walletService');
 
 // Each seed script connects, seeds and disconnects on its own, so run them one after another.
 const runSeed = (file) => execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit', env: process.env });
@@ -44,10 +47,27 @@ async function seedNotifications() {
   await mongoose.disconnect();
 }
 
+// Req 89: every Advising Student gets a wallet with one refund credit and one payment debit (amounts in piastres).
+// Re-running replaces the demo wallets, and wallets of users that no longer exist are removed.
+async function seedWallets() {
+  await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/guc_schedule');
+  const advising = await StudentProfile.find({ student_type: 'ADVISING' }).select('_id').lean();
+  const ids = advising.map((p) => p._id);
+  await Wallet.deleteMany({ student_id: { $nin: ids } });
+  for (const id of ids) {
+    await Wallet.deleteOne({ student_id: id });
+    await creditWallet(id, 150000, { related_type: 'REFUND_REQUEST', related_id: 'DEMO-REFUND-1', description: 'Refund for a dropped course' });
+    await debitWallet(id, 45000, { related_type: 'PAYMENT', related_id: 'DEMO-PAYMENT-1', description: 'Extra credit hours' });
+  }
+  console.log(`Wallets: ${ids.length} Advising Student wallet(s) seeded.`);
+  await mongoose.disconnect();
+}
+
 async function run() {
   runSeed('seedStudents.js');
   runSeed('seedCatalogue.js');
   await seedNotifications();
+  await seedWallets();
 }
 
 run().catch((e) => { console.error(e); process.exit(1); });
