@@ -1,8 +1,9 @@
 // One command that seeds everything the Evaluation DB sheet needs:
 //   1. students, advisors, coordinator, administrator + workflow history   (seed/seedStudents.js, Person 3)
 //   2. every CS/DMET course, 10 electives and the academic terms           (seed/seedCatalogue.js, Person 5)
-//   3. a few in-app notifications for every seeded user                    (Req 5, Person 2)
-//   4. a wallet with a refund credit and a payment debit per Advising Student (Req 89, Person 7)
+//   3. academic history (grades, failed / unattended / in-progress courses) for the Advising Students (seedAcademicRecords.js, Person 8)
+//   4. a few in-app notifications for every seeded user                    (Req 5, Person 2)
+//   5. a wallet with a refund credit and a payment debit per Advising Student (Req 89, Person 7)
 // Safe to run again. NOTE: seedStudents.js re-creates its users (new ids) on every run, so notifications of
 // the old users are removed and re-created here.   npm run seed:all
 const { execFileSync } = require('node:child_process');
@@ -66,6 +67,7 @@ async function seedWallets() {
 async function run() {
   runSeed('seedStudents.js');
   runSeed('seedCatalogue.js');
+  runSeed('seedAcademicRecords.js'); // needs the students and the catalogue above
   await seedNotifications();
   await seedWallets();
 }

@@ -45,6 +45,9 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   // Person 7 (Req 31-34, 49, 89): weekly schedule, registered courses and credits, swap groups, export, wallet.
   app.use('/api/schedule', require('./routes/scheduleRoutes'));
   app.use('/api/wallet', require('./routes/walletRoutes'));
+  // Person 8 (Req 50-56): advisor student directory, academic history and transcript.
+  app.use('/api/advisor/students', require('./routes/advisorStudentRoutes'));
+  app.use('/api/records', require('./routes/academicHistoryRoutes'));
   app.use(express.static(path.join(__dirname, 'public')));
   app.use((error, req, res, next) => {
     if (error.type === 'entity.parse.failed') return res.status(400).json({ message: 'Invalid JSON.' });

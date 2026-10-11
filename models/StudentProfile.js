@@ -4,6 +4,7 @@
 const mongoose = require('mongoose');
 
 const STUDENT_TYPES = ['NORMAL', 'ADVISING'];
+const { ADVISING_REASONS, PENDING_REQUEST_TYPES } = require('../services/academicConfig');
 
 const studentProfileSchema = new mongoose.Schema(
   {
@@ -17,6 +18,9 @@ const studentProfileSchema = new mongoose.Schema(
     // Derived — NEVER set directly. Recalculated by services/workflowStatus.js
     // from the workflow_actions history.
     workflow_status: { type: String },
+    // Req 52 filters (Person 8). Reasons come from Req 59; pending request types are filled by Sprint 2 features.
+    advising_reasons: [{ type: String, enum: ADVISING_REASONS }],
+    pending_request_types: [{ type: String, enum: PENDING_REQUEST_TYPES }],
   },
   { collection: 'student_profiles' }
 );
@@ -27,3 +31,5 @@ studentProfileSchema.index({ workflow_status: 1 });
 module.exports =
   mongoose.models.StudentProfile || mongoose.model('StudentProfile', studentProfileSchema);
 module.exports.STUDENT_TYPES = STUDENT_TYPES;
+module.exports.ADVISING_REASONS = ADVISING_REASONS;
+module.exports.PENDING_REQUEST_TYPES = PENDING_REQUEST_TYPES;

@@ -8,7 +8,7 @@
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const WorkflowAction = require('../models/WorkflowAction');
-const { STUDENT_TYPES } = StudentProfile;
+const { STUDENT_TYPES, ADVISING_REASONS, PENDING_REQUEST_TYPES } = StudentProfile;
 const { ACCOUNT_STATUSES } = User;
 const {
   NORMAL_STATUSES,
@@ -111,6 +111,11 @@ function buildStudentQuery(q = {}) {
   if (q.standing) and.push({ academic_standing: q.standing });
   if (q.status) and.push({ workflow_status: q.status });
   if (q.blockingStep) and.push({ workflow_status: { $in: statusesBlockedOn(q.blockingStep) } });
+  // Req 52 (Person 8's advisor directory shares this builder): advising reason and pending-request type.
+  const reason = String(q.advisingReason || '').toUpperCase();
+  if (ADVISING_REASONS.includes(reason)) and.push({ advising_reasons: reason });
+  const pending = String(q.pendingRequestType || '').toUpperCase();
+  if (PENDING_REQUEST_TYPES.includes(pending)) and.push({ pending_request_types: pending });
   const accountStatus = String(q.accountStatus || '').toUpperCase();
   if (ACCOUNT_STATUSES.includes(accountStatus)) and.push({ 'user.account_status': accountStatus });
 
@@ -251,4 +256,10 @@ module.exports = {
   buildStudentQuery,
   buildSort,
   escapeRegex,
+  // building blocks reused by the advisor directory (Req 50-53, controllers/advisorStudentController.js)
+  WITH_USER,
+  WITH_LAST_UPDATED,
+  WITH_ADVISOR,
+  toListItem,
+  UUID_RX,
 };

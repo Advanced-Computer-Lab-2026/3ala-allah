@@ -10,6 +10,8 @@
     "mongo": "node scripts/devMongo.js",
     "seed:catalogue": "node --env-file-if-exists=.env seed/seedCatalogue.js",
     "seed:all": "node --env-file-if-exists=.env seed/seedAll.js",
+    "seed:records": "node --env-file-if-exists=.env seed/seedAcademicRecords.js",
+    "test:records": "node --test tests/academicHistory.unit.test.js tests/records.api.test.js",
     "test:catalogue": "node --test tests/catalogue.unit.test.js tests/catalogue.api.test.js",
     "smoke:catalogue": "node --env-file-if-exists=.env scripts/smokeCatalogue.js",
     "setup:env": "node scripts/makeEnv.js",
@@ -28,7 +30,8 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.11.1",
-    "nodemailer": "^10.0.16"
+    "nodemailer": "^10.0.16",
+    "pdfkit": "^0.15.0"
   },
   "devDependencies": {
     "mingo": "^7.2.4",
