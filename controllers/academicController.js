@@ -102,7 +102,8 @@ async function getFailedAndUnattended(req, res) {
   const profile = await loadViewableStudent(req);
   const records = await AcademicRecord.find({ student_id: profile._id }).sort({ academic_year: 1, course_code: 1 }).lean();
   const passed = new Set(records.filter((r) => r.status === 'COMPLETED').map((r) => r.course_code));
-  const rows = records.filter((r) => r.status !== 'COMPLETED' && !passed.has(r.course_code));
+  // Only FAILED / UNATTENDED count: a course still IN_PROGRESS (Person 8's academic history) is not outstanding.
+  const rows = records.filter((r) => ['FAILED', 'UNATTENDED'].includes(r.status) && !passed.has(r.course_code));
   res.json({
     student_id: profile._id,
     courses: rows.map((r) => ({ course_code: r.course_code, status: r.status, grade: r.grade ?? null,
