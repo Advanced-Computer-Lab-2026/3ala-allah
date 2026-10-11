@@ -1,4 +1,4 @@
-// Req 31-34, 49 (Person 7): read-only views of a normal student's processed standard schedule.
+// Req 31-34, 49 (Person 7): read-only views of a student's schedule (standard or advising).
 // A normal student's schedule is never stored on its own. It is built on read:
 //   student_group_assignments (Req 30) -> schedule_templates (Req 28) -> course_offerings.groups (Req 22)
 // so a change to an offering's slot shows up here at once. Nothing in this file writes to the database.
@@ -10,6 +10,7 @@ const { resolveEntries, weeklyCalendar } = require('./templateRules');
 const { TYPE_LABEL } = require('./offeringRules');
 const { getCurrentTerm, termStatus } = require('./termRules');
 const AcademicTerm = require('../models/AcademicTerm');
+const AdvisingSchedule = require('../models/AdvisingSchedule');
 
 const offeringMap = async (termId, ids = null) => {
   const filter = ids ? { _id: { $in: ids } } : { term_id: termId };
@@ -37,20 +38,13 @@ async function findAssignment(studentId) {
 }
 
 /**
- * The full schedule of one normal student, or null when no standard schedule has been assigned yet.
- * Returns the term, the study group, every course (with credit hours), every slot and the weekly calendar.
+ * Turns schedule entries (offering + slot ids) into what the student sees: every course with its credit
+ * hours, every slot and the weekly calendar. Shared by standard schedules and advising schedules.
  */
-async function loadSchedule(studentId) {
-  const assignment = await findAssignment(studentId);
-  if (!assignment) return null;
-  const [template, term] = await Promise.all([
-    ScheduleTemplate.findById(assignment.template_id).lean(),
-    AcademicTerm.findById(assignment.term_id).lean(),
-  ]);
-  if (!template) return null;
-
-  const offerings = await offeringMap(template.term_id, template.entries.map((e) => e.offering_id));
-  const { courses, slots, missing } = resolveEntries(template.entries, offerings);
+async function buildSchedule({ termId, entries, studyGroup = null }) {
+  const term = await AcademicTerm.findById(termId).lean();
+  const offerings = await offeringMap(termId, entries.map((e) => e.offering_id));
+  const { courses, slots, missing } = resolveEntries(entries, offerings);
 
   const courseDocs = await Course.find({ _id: { $in: [...offerings.values()].map((o) => o.course_id) } }).lean();
   const creditsById = new Map(courseDocs.map((c) => [c._id, c.credit_hours]));
@@ -70,14 +64,43 @@ async function loadSchedule(studentId) {
   const total_credit_hours = registered.reduce((sum, c) => sum + (Number(c.credit_hours) || 0), 0);
 
   return {
-    term: term ? { term_id: term._id, name: term.name } : { term_id: template.term_id, name: null },
-    study_group: { template_id: template._id, major: template.major, semester: template.semester, study_group: template.study_group },
+    term: term ? { term_id: term._id, name: term.name } : { term_id: termId, name: null },
+    study_group: studyGroup,
     courses: registered,
     total_credit_hours,
     slots: slots.map(slotView),
     calendar: calendarView(slots),
     warnings: missing, // e.g. an offering was deleted after the schedule was built
   };
+}
+
+/**
+ * The full schedule of one normal student, or null when no standard schedule has been assigned yet.
+ * Returns the term, the study group, every course (with credit hours), every slot and the weekly calendar.
+ */
+async function loadSchedule(studentId) {
+  const assignment = await findAssignment(studentId);
+  if (!assignment) return null;
+  const template = await ScheduleTemplate.findById(assignment.template_id).lean();
+  if (!template) return null;
+  return buildSchedule({
+    termId: template.term_id,
+    entries: template.entries,
+    studyGroup: { template_id: template._id, major: template.major, semester: template.semester, study_group: template.study_group },
+  });
+}
+
+/**
+ * The schedule an Advisor or Coordinator built for one Advising Student: the current term's, else the most
+ * recent one. Null when none exists yet. Who may see it is decided by the caller (workflow status).
+ */
+async function loadAdvisingSchedule(studentId) {
+  const rows = await AdvisingSchedule.find({ student_id: studentId }).lean();
+  if (!rows.length) return null;
+  const term = await getCurrentTerm();
+  const schedule = (term && rows.find((r) => r.term_id === term._id))
+    || rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
+  return buildSchedule({ termId: schedule.term_id, entries: schedule.entries });
 }
 
 /**
@@ -117,4 +140,4 @@ async function listEligibleGroups(studentId) {
   };
 }
 
-module.exports = { loadSchedule, listEligibleGroups, findAssignment };
+module.exports = { loadSchedule, loadAdvisingSchedule, listEligibleGroups, findAssignment };

@@ -16,17 +16,20 @@ const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const GroupAssignment = require('../models/GroupAssignment');
+const AdvisingSchedule = require('../models/AdvisingSchedule');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
 const { GUC_SLOTS, DAYS } = require('../services/offeringRules');
 const { recordWorkflowAction } = require('../services/workflowStatus');
 
 // The cohorts the evaluation database needs: the majors and semesters the seeded
-// normal students are in.
+// normal students (1, 3, 5) and advising students (also 7 and 9) are in.
 const COHORTS = [
   ['CS', 1], ['DMET', 1],
   ['CS', 3], ['DMET', 3],
   ['CS', 5], ['DMET', 5],
+  ['CS', 7], ['DMET', 7],
+  ['CS', 9], ['DMET', 9],
 ];
 const STUDY_GROUPS = ['1', '2'];
 
@@ -115,6 +118,7 @@ async function run() {
   const old = await CourseOffering.find({ term_id: term._id }).select('_id').lean();
   const oldTemplates = await ScheduleTemplate.find({ term_id: term._id }).select('_id').lean();
   await GroupAssignment.deleteMany({ term_id: term._id });
+  await AdvisingSchedule.deleteMany({ term_id: term._id });
   await ScheduleTemplate.deleteMany({ _id: { $in: oldTemplates.map((t) => t._id) } });
   await CourseOffering.deleteMany({ _id: { $in: old.map((o) => o._id) } });
 
@@ -210,6 +214,25 @@ async function run() {
       `Assigned to ${template.major} semester ${template.semester} group ${template.study_group}`).catch(() => {});
     assigned += 1;
   }
+  // Req 31-33, 49: an Advising Student who has at least a draft gets a schedule built from their cohort's
+  // courses (group 1 slots). Students of a semester with no offerings this term are left without one.
+  const advising = await StudentProfile.find({ student_type: 'ADVISING', workflow_status: { $nin: [null, 'Not Started'] } }).lean();
+  let advisingSeeded = 0;
+  const advisingSkipped = [];
+  for (const profile of advising) {
+    const template = templates.find((t) => t.major === profile.major && Number(t.semester) === Number(profile.current_semester) && t.study_group === '1');
+    if (!template) { advisingSkipped.push(`${profile.guc_student_id} (${profile.major} semester ${profile.current_semester})`); continue; }
+    await AdvisingSchedule.create({
+      student_id: profile._id, term_id: term._id, created_by: profile.assigned_advisor_id ?? null,
+      entries: template.entries.map(({ offering_id, course_code, course_name, slot_ids }) => ({ offering_id, course_code, course_name, slot_ids })),
+    });
+    for (const entry of template.entries) {
+      const offering = offerings.find((o) => o._id === entry.offering_id);
+      const ids = new Set(entry.slot_ids);
+      offering.groups.forEach((g) => { if (ids.has(g._id)) g.assigned_count += 1; });
+    }
+    advisingSeeded += 1;
+  }
   for (const offering of offerings) {
     await CourseOffering.updateOne({ _id: offering._id }, { $set: { groups: offering.groups } });
   }
@@ -220,7 +243,9 @@ async function run() {
     `plus ${drafts.length} unpublished drafts (${drafts.map((d) => d.course_code).join(', ')}) ` +
     `and ${templates.length} published standard schedules in ${term.name}.\n` +
     `Assigned ${assigned} normal student(s) to group 1 of their cohort.` +
-    (unplaced.length ? `\nNo standard schedule for: ${unplaced.join(', ')}` : '')
+    (unplaced.length ? `\nNo standard schedule for: ${unplaced.join(', ')}` : '') +
+    `\nCreated ${advisingSeeded} advising schedule(s).` +
+    (advisingSkipped.length ? ` No offerings this term for: ${advisingSkipped.join(', ')}` : '')
   );
   await mongoose.disconnect();
 }
