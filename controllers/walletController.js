@@ -1,41 +1,15 @@
-const Wallet = require('../models/Wallet');
+// Req 89: an Advising Student views their wallet balance and transaction history. Read-only.
+const StudentProfile = require('../models/StudentProfile');
 const { HttpError } = require('../services/httpError');
+const { getWalletView } = require('../services/walletService');
 
-exports.getBalance = async (req, res, next) => {
-    try {
-        const wallet = await Wallet.findOne({ student_id: req.user._id });
-        if (!wallet) {
-            return next(new HttpError(404, 'Wallet not found for this student'));
-        }
-        res.status(200).json({ balance: wallet.balance, transactions: wallet.transactions });
-    } catch (err) {
-        next(err);
-    }
-};
+// GET /api/wallet
+async function getWallet(req, res) {
+  const profile = await StudentProfile.findById(req.user._id).lean();
+  if (!profile || profile.student_type !== 'ADVISING') {
+    throw new HttpError(403, 'The wallet is only available to Advising Students.');
+  }
+  res.json(await getWalletView(req.user._id));
+}
 
-exports.spendFunds = async (req, res, next) => {
-    try {
-        const { amount, description } = req.body;
-        if (!Number.isInteger(amount) || amount <= 0) {
-            return next(new HttpError(400, 'Please provide a positive integer amount in piastres'));
-        }
-
-        // Atomic update to prevent overspending
-        const wallet = await Wallet.findOneAndUpdate(
-            { student_id: req.user._id, balance: { $gte: amount } },
-            { 
-                $inc: { balance: -amount },
-                $push: { transactions: { type: 'DEBIT', amount, description, timestamp: new Date() } }
-            },
-            { new: true }
-        );
-
-        if (!wallet) {
-            return next(new HttpError(400, 'Insufficient funds or wallet not found'));
-        }
-
-        res.status(200).json({ message: 'Payment successful', balance: wallet.balance });
-    } catch (err) {
-        next(err);
-    }
-};
+module.exports = { getWallet };

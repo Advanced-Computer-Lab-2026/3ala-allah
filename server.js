@@ -12,7 +12,7 @@ async function start() {
   // "one standard schedule group per student per term" (Req 22, 28, 30).
   await Promise.all([
     './models/User', './models/AuthSession', './models/PasswordReset',
-    './models/CourseOffering', './models/ScheduleTemplate', './models/GroupAssignment',
+    './models/CourseOffering', './models/ScheduleTemplate', './models/GroupAssignment', './models/Wallet',
   ].map(p => require(p).init()));
   app.listen(port, () => console.log(`Authentication running at ${app.locals.auth.origin}`));
 }
