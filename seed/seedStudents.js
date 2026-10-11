@@ -46,6 +46,10 @@ const normalStudents = [
 const toEmail = (name) =>
   name.toLowerCase().replace(/^dr\.\s*/, '').replace(/\s+/g, '.');
 
+// Seeded students whose login email is a real inbox, so the password-reset code (Req 2) can be received.
+const EMAIL_OVERRIDES = { 'Nour Ahmed': 'abdelrahman.sisa@student.guc.edu.eg' };
+const studentEmail = (name) => EMAIL_OVERRIDES[name] ?? `${toEmail(name)}@student.guc.edu.eg`;
+
 async function run() {
   await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/guc_schedule');
   const hash = await bcrypt.hash(PASSWORD, 10);
@@ -54,8 +58,8 @@ async function run() {
     ...advisors.map((a) => a[1]),
     'coordinator@guc.edu.eg',
     'admin@guc.edu.eg',
-    ...advisingStudents.map((s) => `${toEmail(s[0])}@student.guc.edu.eg`),
-    ...normalStudents.map((s) => `${toEmail(s[0])}@student.guc.edu.eg`),
+    // Both the generated and the overridden address, so an older seed's users are replaced too.
+    ...[...advisingStudents, ...normalStudents].flatMap((s) => [`${toEmail(s[0])}@student.guc.edu.eg`, studentEmail(s[0])]),
   ];
   const oldIds = (await User.find({ guc_email: { $in: emails } }).select('_id').lean()).map((o) => o._id);
   await WorkflowAction.deleteMany({ student_id: { $in: oldIds } });
@@ -73,7 +77,7 @@ async function run() {
 
   async function createStudent({ full_name, active, ...profile }) {
     const user = await User.create({
-      full_name, guc_email: `${toEmail(full_name)}@student.guc.edu.eg`, password_hash: hash,
+      full_name, guc_email: studentEmail(full_name), password_hash: hash,
       role: 'STUDENT', account_status: active === false ? 'DEACTIVATED' : 'ACTIVE',
     });
     await StudentProfile.create({ _id: user._id, ...profile });
