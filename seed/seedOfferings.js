@@ -23,11 +23,13 @@ const { GUC_SLOTS, DAYS } = require('../services/offeringRules');
 const { recordWorkflowAction } = require('../services/workflowStatus');
 
 // The cohorts the evaluation database needs: the majors and semesters the seeded
-// normal students are in.
+// normal students (1, 3, 5) and advising students (also 7 and 9) are in.
 const COHORTS = [
   ['CS', 1], ['DMET', 1],
   ['CS', 3], ['DMET', 3],
   ['CS', 5], ['DMET', 5],
+  ['CS', 7], ['DMET', 7],
+  ['CS', 9], ['DMET', 9],
 ];
 const STUDY_GROUPS = ['1', '2'];
 
