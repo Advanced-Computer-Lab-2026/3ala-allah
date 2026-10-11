@@ -2,6 +2,7 @@
 //   1. students, advisors, coordinator, administrator + workflow history   (seed/seedStudents.js, Person 3)
 //   2. every CS/DMET course, 10 electives and the academic terms           (seed/seedCatalogue.js, Person 5)
 //   3. a few in-app notifications for every seeded user                    (Req 5, Person 2)
+//   4. a wallet with a refund and a payment for every advising student     (Req 89, Person 7)
 // Safe to run again. NOTE: seedStudents.js re-creates its users (new ids) on every run, so notifications of
 // the old users are removed and re-created here.   npm run seed:all
 const { execFileSync } = require('node:child_process');
@@ -10,6 +11,8 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const Notification = require('../models/Notification');
+const Wallet = require('../models/Wallet');
+const { creditWallet, debitWallet } = require('../services/walletService');
 
 // Each seed script connects, seeds and disconnects on its own, so run them one after another.
 const runSeed = (file) => execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit', env: process.env });
@@ -41,6 +44,18 @@ async function seedNotifications() {
   }
   const orphans = await Notification.deleteMany({ user_id: { $nin: users.map((u) => u._id) } });
   console.log(`Notifications: ${created} new, ${orphans.deletedCount} removed for users that no longer exist.`);
+
+  // Req 89: a demo wallet history for each advising student (amounts are piastres). Only when still empty.
+  let wallets = 0;
+  for (const profile of profiles.values()) {
+    if (profile.student_type !== 'ADVISING') continue;
+    if (await Wallet.exists({ student_id: profile._id, 'transactions.0': { $exists: true } })) continue;
+    await creditWallet(profile._id, 250000, { kind: 'REFUND', related_ref: 'demo-extra-hours-request', description: 'Refund of a declined extra-hours request' });
+    await debitWallet(profile._id, 90000, { kind: 'PAYMENT', related_ref: 'demo-payment', description: 'Payment of approved extra hours' });
+    wallets += 1;
+  }
+  const walletOrphans = await Wallet.deleteMany({ student_id: { $nin: users.map((u) => u._id) } });
+  console.log(`Wallets: ${wallets} new, ${walletOrphans.deletedCount} removed for users that no longer exist.`);
   await mongoose.disconnect();
 }
 
