@@ -4,6 +4,10 @@
 const mongoose = require('mongoose');
 
 const STUDENT_TYPES = ['NORMAL', 'ADVISING'];
+// Req 52 filters. Filled by the features that decide them (Req 59 advising reasons, slot-change and extra-hours
+// requests); the advisor directory (Req 50-53) only reads them.
+const ADVISING_REASONS = ['PROBATION', 'FAILED_COURSES', 'UNATTENDED_COURSES', 'UNDECLARED_MAJOR', 'TRANSFER'];
+const PENDING_REQUEST_TYPES = ['SLOT_CHANGE', 'EXTRA_HOURS', 'MANDATORY_COURSE_REMOVAL'];
 
 const studentProfileSchema = new mongoose.Schema(
   {
@@ -17,6 +21,8 @@ const studentProfileSchema = new mongoose.Schema(
     // Derived — NEVER set directly. Recalculated by services/workflowStatus.js
     // from the workflow_actions history.
     workflow_status: { type: String },
+    advising_reasons: [{ type: String, enum: ADVISING_REASONS }], //             why the student is advised (Req 52)
+    pending_request_types: [{ type: String, enum: PENDING_REQUEST_TYPES }], //   open requests waiting on an Advisor (Req 52)
   },
   { collection: 'student_profiles' }
 );
@@ -27,3 +33,5 @@ studentProfileSchema.index({ workflow_status: 1 });
 module.exports =
   mongoose.models.StudentProfile || mongoose.model('StudentProfile', studentProfileSchema);
 module.exports.STUDENT_TYPES = STUDENT_TYPES;
+module.exports.ADVISING_REASONS = ADVISING_REASONS;
+module.exports.PENDING_REQUEST_TYPES = PENDING_REQUEST_TYPES;
