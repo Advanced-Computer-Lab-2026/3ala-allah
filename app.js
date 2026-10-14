@@ -1,5 +1,6 @@
 const express = require('express');
 const helmet = require('helmet');
+const fs = require('node:fs');
 const path = require('node:path');
 const { createAuthRoutes } = require('./routes/authRoutes');
 const { createResetMailer } = require('./services/resetMailer');
@@ -48,7 +49,20 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   // Person 8 (Req 50-56): advisor student directory, academic history and transcript.
   app.use('/api/advisor/students', require('./routes/advisorStudentRoutes'));
   app.use('/api/records', require('./routes/academicHistoryRoutes'));
+  // The React app (frontend/, built by `npm run build:frontend`) is the site at "/". The older
+  // public/ pages stay available under their own names (e.g. /offerings.html).
+  const frontendDist = path.join(__dirname, 'frontend', 'dist');
+  const hasFrontend = fs.existsSync(path.join(frontendDist, 'index.html'));
+  if (hasFrontend) app.use(express.static(frontendDist));
   app.use(express.static(path.join(__dirname, 'public')));
+  if (hasFrontend) {
+    // Client-side routes such as /students or /schedule load the React app on refresh.
+    app.use((req, res, next) => {
+      // Only browser page loads (they send Accept: text/html); API clients and later routes are untouched.
+      if (req.method !== 'GET' || req.path.startsWith('/api/') || !String(req.headers.accept).includes('text/html')) return next();
+      res.sendFile(path.join(frontendDist, 'index.html'));
+    });
+  }
   app.use((error, req, res, next) => {
     if (error.type === 'entity.parse.failed') return res.status(400).json({ message: 'Invalid JSON.' });
     if (error.type === 'entity.too.large') return res.status(413).json({ message: 'Request is too large.' });
