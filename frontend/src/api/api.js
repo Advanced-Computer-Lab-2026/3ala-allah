@@ -1,14 +1,11 @@
+// The app shell's API client. Same-origin /api (proxied to Express in development), so the HttpOnly
+// login cookie set by POST /api/auth/login is sent automatically — the same way the shared pages in
+// ../components call the API.
 import axios from 'axios';
 
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-});
+const api = axios.create({ baseURL: '/api', withCredentials: true });
 
-// Sends "Authorization: Bearer <token>" when the app's login (Req 1) has stored one.
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+export const errorMessage = (err) =>
+  err?.response?.data?.message || (err?.response ? `Request failed (${err.response.status})` : 'Cannot reach the server');
 
 export default api;
