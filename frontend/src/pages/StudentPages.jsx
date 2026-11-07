@@ -21,9 +21,9 @@ export function MySchedulePage() {
     <Page title="My schedule" subtitle="Your current weekly schedule with lecture, tutorial and lab times and locations."
       actions={downloadable && (
         <>
-          <a className="rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          <a className="rounded border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100"
             href="/api/schedule/me/export?format=csv" download="weekly-schedule.csv">Download CSV</a>
-          <a className="rounded bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-black"
+          <a className="rounded bg-primary-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-primary-500 active:bg-primary-700"
             href="/api/schedule/me/export" target="_blank" rel="noreferrer">Print</a>
         </>
       )}>
@@ -31,7 +31,7 @@ export function MySchedulePage() {
       {schedule.error && <Card><Muted>{schedule.error}</Muted></Card>}
       {s && (
         <>
-          {!downloadable && <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">This is your schedule for review. It can be downloaded or printed once it is processed.</p>}
+          {!downloadable && <p className="mb-3 rounded border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-text">This is your schedule for review. It can be downloaded or printed once it is processed.</p>}
           <ScheduleView schedule={s} selected={courseId} onSelectCourse={setCourseId} />
           {courseId && (course.loading ? <Loading /> : course.error ? <ErrorText>{course.error}</ErrorText> : course.data && <CourseSlots course={course.data} />)}
         </>
@@ -50,7 +50,7 @@ export function SwapGroupsPage() {
       {error && <Card><Muted>{error}</Muted></Card>}
       {data && (
         <>
-          <p className={`mb-3 rounded px-3 py-2 text-sm ${data.swap_open ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-800'}`}>
+          <p className={`mb-3 rounded border px-3 py-2 text-sm ${data.swap_open ? 'border-success-border bg-success-bg text-success-text' : 'border-warning-border bg-warning-bg text-warning-text'}`}>
             {data.term?.name}: you are in group {data.my_group.study_group}. The swap deadline has {data.swap_open ? 'not passed yet' : 'passed'}.
           </p>
           {data.groups.length === 0 && <Card><Muted>No other group has exactly the same courses as yours.</Muted></Card>}

@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import { AdvisorsPage, MyAdvisingPage } from './pages/AdvisingPages';
 import { AdvisorDirectoryPage, StudentDirectoryPage } from './pages/StaffPages';
 import { MyRecordPage, MySchedulePage, SwapGroupsPage, WalletPage } from './pages/StudentPages';
+import { FinancialRecordsPage, MyPaymentsPage } from './pages/FinancePages';
 import Profile from '../../components/Account/Profile';
 import Notifications from '../../components/Account/Notifications';
 import AdminUserManagement from '../../components/Account/AdminUserManagement';
@@ -31,6 +32,7 @@ function pagesFor(user) {
         { path: '/catalogue', label: 'Catalogue', element: <CourseCataloguePage /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADMIN" /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="ADMIN" /> },
+        { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
       ];
     case 'COORDINATOR':
       return [...common,
@@ -38,6 +40,7 @@ function pagesFor(user) {
         { path: '/advisors', label: 'Advisors', element: <AdvisorsPage /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="COORDINATOR" /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
+        { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
       ];
     case 'ADVISOR':
       return [...common,
@@ -52,6 +55,7 @@ function pagesFor(user) {
           { path: '/record', label: 'Academic record', element: <MyRecordPage /> },
           { path: '/my-advising', label: 'My advising', element: <MyAdvisingPage /> },
           { path: '/wallet', label: 'Wallet', element: <WalletPage /> },
+          { path: '/payments', label: 'Extra-hours payments', element: <MyPaymentsPage /> },
         ]
         : [...common,
           { path: '/schedule', label: 'My schedule', element: <MySchedulePage /> },
@@ -85,17 +89,30 @@ export default function App() {
   const pages = pagesFor(user);
   return (
     <>
-      <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-gray-900 px-6 py-3 text-sm text-gray-300">
-        <span className="font-semibold text-white">GUC Scheduling</span>
-        {pages.map((p) => (
-          <NavLink key={p.path} to={p.path}
-            className={({ isActive }) => (isActive ? 'font-medium text-white underline underline-offset-4' : 'hover:text-white')}>
-            {p.label}
-          </NavLink>
-        ))}
-        <span className="ml-auto text-xs text-gray-400">{user.name} · {ROLE_LABEL[user.role] ?? user.role}</span>
-        <button onClick={signOut} className="rounded bg-gray-700 px-3 py-1 text-xs font-medium text-white hover:bg-gray-600">Log out</button>
-      </nav>
+      {/* Styleguide "Tabs": white bar, active page underlined in the teal primary. */}
+      <header className="sticky top-0 z-10 border-b border-gray-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 sm:px-6">
+          <span className="flex items-center gap-2 py-3 text-[15px] font-bold tracking-tight text-gray-900">
+            <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded bg-primary-600 text-xs font-bold text-white">G</span>
+            GUC Scheduling
+          </span>
+          <div className="ml-auto flex items-center gap-3 py-2">
+            <span className="text-right text-xs leading-tight text-gray-600">
+              <span className="block font-medium text-gray-900">{user.name}</span>
+              {ROLE_LABEL[user.role] ?? user.role}
+            </span>
+            <button onClick={signOut} className="rounded border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-100">Log out</button>
+          </div>
+          <nav className="-mb-px flex w-full flex-wrap gap-x-5 text-sm">
+            {pages.map((p) => (
+              <NavLink key={p.path} to={p.path}
+                className={({ isActive }) => `border-b-2 py-3 ${isActive ? 'border-primary-600 font-medium text-primary-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+                {p.label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+      </header>
       <Routes>
         {pages.map((p) => <Route key={p.path} path={p.path} element={p.element} />)}
         <Route path="*" element={<Navigate to="/profile" replace />} />

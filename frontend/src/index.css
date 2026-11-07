@@ -1,3 +1,20 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* App-wide base styles from the Product UI Styleguide. Colours come from src/theme/tokens.js. */
+@layer base {
+  body {
+    background: var(--surface-page);
+    color: var(--gray-900);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Tailwind's reset removes heading weight; give pages that style with plain CSS the styleguide's bold headings. */
+  h1, h2, h3, h4 { font-weight: 600; color: var(--gray-900); letter-spacing: -0.01em; text-wrap: balance; }
+  table { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary-600); box-shadow: var(--focus-ring); }
+  ::selection { background: var(--primary-100); }
+}

@@ -21,7 +21,9 @@
     "seed:offerings": "node --env-file-if-exists=.env seed/seedOfferings.js",
     "test:offerings": "node --test tests/offerings.unit.test.js tests/offerings.api.test.js tests/offerings.page.test.js tests/offerings.regressions.test.js",
     "smoke:offerings": "node --env-file-if-exists=.env scripts/smokeOfferings.js",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "seed:finance": "node --env-file-if-exists=.env seed/seedFinancialRecords.js",
+    "test:finance": "node --test tests/extraHoursFinance.api.test.js"
   },
   "engines": {
     "node": ">=22"

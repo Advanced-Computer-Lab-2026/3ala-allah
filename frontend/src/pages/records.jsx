@@ -137,7 +137,7 @@ export function Transcript({ studentRef }) {
           <select className={inputClass} value={year} onChange={(e) => setYear(e.target.value)} aria-label="Academic year">
             {years.data.academicYears.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-          {year && <a className="rounded bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-black"
+          {year && <a className="rounded bg-primary-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-primary-500 active:bg-primary-700"
             href={`/api${base}/transcript/pdf?academicYear=${encodeURIComponent(year)}`}>Download PDF</a>}
         </>
       )}>

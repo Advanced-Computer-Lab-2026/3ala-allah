@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import api, { errorMessage } from '../api/api';
 
-const input = 'mb-4 w-full rounded border border-gray-300 px-3 py-2 text-sm';
+const input = 'mb-4 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm placeholder:text-gray-400 hover:border-gray-400';
 const label = 'mb-1 block text-sm font-medium text-gray-700';
-const primary = 'w-full rounded bg-gray-900 py-2 text-sm font-medium text-white hover:bg-black disabled:opacity-50';
-const link = 'text-sm text-gray-600 underline hover:text-gray-900';
+const primary = 'w-full rounded bg-primary-600 py-2.5 text-sm font-medium text-white hover:bg-primary-500 active:bg-primary-700 disabled:opacity-50';
+const link = 'text-sm font-medium text-primary-700 hover:underline';
 
 export default function Login({ onSignedIn }) {
   const [mode, setMode] = useState('login'); // 'login' | 'forgot' | 'reset'
@@ -47,10 +47,11 @@ export default function Login({ onSignedIn }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow">
-        <h1 className="mb-1 text-xl font-semibold text-gray-900">GUC Scheduling & Advising</h1>
+      <div className="w-full max-w-sm rounded-lg border border-gray-200 bg-white p-7 shadow-elev-3">
+        <div aria-hidden="true" className="mb-4 grid h-10 w-10 place-items-center rounded bg-primary-600 text-base font-bold text-white">G</div>
+        <h1 className="mb-1 text-2xl font-bold tracking-tight text-gray-900">GUC Scheduling & Advising</h1>
 
-        {notice && <p role="status" className="mb-4 rounded bg-green-50 px-3 py-2 text-sm text-green-800">{notice}</p>}
+        {notice && <p role="status" className="mb-4 rounded border border-success-border bg-success-bg px-3 py-2 text-sm text-success-text">{notice}</p>}
 
         {mode === 'login' && (
           <form onSubmit={signIn}>
@@ -61,7 +62,7 @@ export default function Login({ onSignedIn }) {
             <label className={label} htmlFor="password">Password</label>
             <input id="password" type="password" autoComplete="current-password" required value={password}
               onChange={(e) => setPassword(e.target.value)} className={input} />
-            {error && <p className="mb-3 text-sm text-red-600" role="alert">{error}</p>}
+            {error && <p className="mb-3 text-sm text-error-text" role="alert">{error}</p>}
             <button disabled={busy} className={primary}>{busy ? 'Signing in…' : 'Sign in'}</button>
             <div className="mt-4 text-center"><button type="button" className={link} onClick={() => go('forgot')}>Forgot your password?</button></div>
           </form>
@@ -73,7 +74,7 @@ export default function Login({ onSignedIn }) {
             <label className={label} htmlFor="reset-email">GUC email</label>
             <input id="reset-email" type="email" autoComplete="username" required value={email}
               onChange={(e) => setEmail(e.target.value)} className={input} />
-            {error && <p className="mb-3 text-sm text-red-600" role="alert">{error}</p>}
+            {error && <p className="mb-3 text-sm text-error-text" role="alert">{error}</p>}
             <button disabled={busy} className={primary}>{busy ? 'Sending…' : 'Send reset code'}</button>
             <div className="mt-4 flex justify-between">
               <button type="button" className={link} onClick={() => go('login')}>Back to sign in</button>
@@ -98,7 +99,7 @@ export default function Login({ onSignedIn }) {
             <label className={label} htmlFor="confirm-password">Confirm new password</label>
             <input id="confirm-password" type="password" autoComplete="new-password" minLength={12} required value={confirm}
               onChange={(e) => setConfirm(e.target.value)} className={input} />
-            {error && <p className="mb-3 text-sm text-red-600" role="alert">{error}</p>}
+            {error && <p className="mb-3 text-sm text-error-text" role="alert">{error}</p>}
             <button disabled={busy} className={primary}>{busy ? 'Saving…' : 'Reset password'}</button>
             <div className="mt-4 flex justify-between">
               <button type="button" className={link} onClick={() => go('login')}>Back to sign in</button>
