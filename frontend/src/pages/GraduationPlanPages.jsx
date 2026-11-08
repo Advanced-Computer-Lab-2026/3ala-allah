@@ -1,5 +1,5 @@
 // Person 7 (Sprint 2): graduation plans.
-//   PlanEditor                 Advisor   Req 103, 106  assign every remaining course to the next Winter, Spring or Summer
+//   PlanEditor                 Advisor   Req 103-107   assign every remaining course to the next Winter, Spring or Summer
 //   AdvisorGraduationPlansPage Advisor   Req 106       my plans (drafts are private) + start a plan for a student
 //   PlanTerms                  shared    read-only view of a plan's terms
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -89,10 +89,10 @@ function PlanIssues({ validation }) {
 }
 
 /**
- * Req 103 / 106: build a graduation plan for one advising student. `actions(state)` lets later requirements add
- * buttons (update, submit, delete) for an existing draft.
+ * Req 103-107: build a graduation plan for one advising student, save it as a private draft, update it, delete it
+ * or submit it. A submitted or accepted plan is shown read-only.
  */
-export function PlanEditor({ studentRef, onBack, extraActions }) {
+export function PlanEditor({ studentRef, onBack }) {
   const ctx = useApi(`/graduation-plans/student/${studentRef}`);
   const [assignments, setAssignments] = useState({});
   const [validation, setValidation] = useState(null);
@@ -144,19 +144,34 @@ export function PlanEditor({ studentRef, onBack, extraActions }) {
     return m;
   }, [validation]);
 
-  const createDraft = async () => {
-    setSaving(true);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  /** Runs one save-type request; `okText` is shown on success. */
+  const run = async (kind, request, okText, after) => {
+    setSaving(kind);
     setResult({ ok: '', error: '' });
     try {
-      await api.post(`/graduation-plans/student/${studentRef}`, { assignments });
-      setResult({ ok: 'The plan was saved as a private draft. Only you can see it until you submit it.', error: '' });
-      ctx.reload();
+      const res = await request();
+      setResult({ ok: okText, error: '' });
+      if (after) after(res); else ctx.reload();
     } catch (err) {
+      const v = err?.response?.data?.validation;
+      if (v) setValidation(v);
       setResult({ ok: '', error: errorMessage(err) });
     } finally {
-      setSaving(false);
+      setSaving('');
     }
   };
+  const createDraft = () => run('create', () => api.post(`/graduation-plans/student/${studentRef}`, { assignments }),
+    'The plan was saved as a private draft. Only you can see it until you submit it.');
+  // Req 104
+  const saveChanges = () => run('save', () => api.put(`/graduation-plans/${plan.id}`, { assignments }), 'Your changes to the draft were saved.');
+  // Req 107 (the latest changes are saved with the submission)
+  const submit = () => run('submit', () => api.post(`/graduation-plans/${plan.id}/submit`, { assignments }),
+    'The plan was submitted. It is now read-only while the Coordinator reviews it.');
+  // Req 105
+  const deleteDraft = () => run('delete', () => api.delete(`/graduation-plans/${plan.id}`), 'The draft was deleted.',
+    () => { setConfirmDelete(false); if (onBack) onBack(); else ctx.reload(); });
 
   if (ctx.loading && !ctx.data) return <Card><Loading /></Card>;
   if (ctx.error) return <Card actions={onBack && <Button variant="ghost" onClick={onBack}>Back</Button>}><ErrorText>{ctx.error}</ErrorText></Card>;
@@ -222,11 +237,40 @@ export function PlanEditor({ studentRef, onBack, extraActions }) {
       <Card title="Plan by term" actions={checking && <span className="text-xs text-gray-500">Checking…</span>}>
         <PlanTerms validation={validation} issuesByCourse={issuesByCourse} />
         <div className="mt-4"><PlanIssues validation={validation} /></div>
+        {!editable && plan && (
+          <Alert tone="info">
+            {plan.status === 'SUBMITTED'
+              ? `Submitted on ${fmtDateTime(plan.submittedAt)}. The plan is read-only while it waits for the Coordinator's decision.`
+              : `Accepted by ${plan.decision?.byName ?? 'the Coordinator'} on ${fmtDateTime(plan.decision?.at)}${plan.decision?.note ? `: “${plan.decision.note}”` : '.'}`}
+          </Alert>
+        )}
         {editable && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
-            {!plan && <Button onClick={createDraft} disabled={saving || checking}>{saving ? 'Saving…' : 'Save as draft'}</Button>}
-            {extraActions?.({ plan, assignments, validation, dirty, checking, reload: ctx.reload, setResult, setDirty })}
-            <span className="text-xs text-gray-500">Drafts are private: the Coordinator, the student and other Advisors cannot see them.</span>
+          <div className="mt-2 border-t border-gray-100 pt-4">
+            {confirmDelete ? (
+              <div role="alertdialog" aria-label="Delete this draft?" className="flex flex-wrap items-center gap-2 rounded border border-error-border bg-error-bg px-3 py-2 text-sm text-error-text">
+                <span className="mr-2">Delete this draft? This cannot be undone.</span>
+                <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Keep draft</Button>
+                <Button variant="danger" onClick={deleteDraft} disabled={Boolean(saving)}>{saving === 'delete' ? 'Deleting…' : 'Delete draft'}</Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {!plan && <Button onClick={createDraft} disabled={Boolean(saving) || checking}>{saving === 'create' ? 'Saving…' : 'Save as draft'}</Button>}
+                {plan && (
+                  <>
+                    <Button onClick={submit} disabled={Boolean(saving) || checking || !validation.canSubmit}
+                      title={validation.canSubmit ? undefined : 'Place every remaining course and fix the problems above first.'}>
+                      {saving === 'submit' ? 'Submitting…' : 'Submit plan'}
+                    </Button>
+                    <Button variant="secondary" onClick={saveChanges} disabled={Boolean(saving) || checking || !dirty}>{saving === 'save' ? 'Saving…' : 'Save changes'}</Button>
+                    <Button variant="tertiary" className="text-error-text" onClick={() => setConfirmDelete(true)} disabled={Boolean(saving)}>Delete draft</Button>
+                  </>
+                )}
+                <span className="text-xs text-gray-500">
+                  {plan && !validation.canSubmit ? 'Submitting needs every course placed and no problems. ' : ''}
+                  Drafts are private: the Coordinator, the student and other Advisors cannot see them.
+                </span>
+              </div>
+            )}
           </div>
         )}
       </Card>
@@ -266,7 +310,7 @@ function StudentPicker({ onPick, onCancel }) {
 const MY_FILTERS = [{ value: '', label: 'All' }, { value: 'DRAFT', label: 'Drafts' }, { value: 'SUBMITTED', label: 'Submitted' }, { value: 'ACCEPTED', label: 'Accepted' }];
 
 /** Req 106: the Advisor's plans. Drafts are private to the Advisor. */
-export function AdvisorGraduationPlansPage({ editorActions }) {
+export function AdvisorGraduationPlansPage() {
   const [status, setStatus] = useState('');
   const [view, setView] = useState({ mode: 'list' }); // list | pick | edit (studentRef)
   const list = useApi('/graduation-plans/mine', { status });
@@ -275,7 +319,7 @@ export function AdvisorGraduationPlansPage({ editorActions }) {
   if (view.mode === 'edit') {
     return (
       <Page title="Graduation plans" subtitle="Assign every remaining course to the next Winter, Spring or Summer term.">
-        <PlanEditor studentRef={view.studentRef} onBack={back} extraActions={editorActions} />
+        <PlanEditor studentRef={view.studentRef} onBack={back} />
       </Page>
     );
   }
