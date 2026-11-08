@@ -53,6 +53,7 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   app.use('/api/extra-hours-finance', require('./routes/extraHoursFinanceRoutes'));
   // Person 7 Sprint 2 (Req 103-115): exit-exam requests and graduation plans.
   app.use('/api/exit-exams', require('./routes/exitExamRoutes'));
+  app.use('/api/graduation-plans', require('./routes/graduationPlanRoutes'));
   // The React app (frontend/, built by `npm run build:frontend`) is the site at "/". The older
   // public/ pages stay available under their own names (e.g. /offerings.html).
   const frontendDist = path.join(__dirname, 'frontend', 'dist');
