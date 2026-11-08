@@ -1,7 +1,8 @@
 // Person 7 (Req 103-115): demo data for exit exams and graduation plans. Needs seedStudents, seedCatalogue and
 // seedAcademicRecords first (npm run seed:all runs everything in order).
 //   npm run seed:graduation
-// Safe to run again: the demo rows below are replaced, nothing else is touched.
+// Safe to run again: the demo rows below are replaced. seedStudents.js re-creates every user with new ids, so exit-exam
+// requests and graduation plans of students that no longer exist are removed (they would show without a name).
 //
 // Malak Sherif (54-1005) gets exactly ONE failed remaining course, so an Advisor can request an exit exam for her
 // (Req 108). Everyone else keeps the records seedAcademicRecords.js gave them.
@@ -9,6 +10,7 @@ const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const AcademicRecord = require('../models/AcademicRecord');
 const ExitExamRequest = require('../models/ExitExamRequest');
+const GraduationPlan = require('../models/GraduationPlan');
 const { loadAcademics } = require('../services/studentAcademics');
 
 const EXIT_EXAM_STUDENT = '54-1005';
@@ -32,9 +34,20 @@ async function giveOneFailedCourse() {
   return { profile, course: course.courseCode };
 }
 
+/** Removes P7 rows whose student was deleted by an earlier seed run. */
+async function removeLeftovers() {
+  const gone = { student_id: { $nin: await StudentProfile.distinct('_id') } };
+  const [requests, plans] = await Promise.all([ExitExamRequest.deleteMany(gone), GraduationPlan.deleteMany(gone)]);
+  return { requests: requests.deletedCount, plans: plans.deletedCount };
+}
+
 async function run() {
   await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/guc_schedule');
-  await ExitExamRequest.init();
+  await Promise.all([ExitExamRequest.init(), GraduationPlan.init()]);
+  const removed = await removeLeftovers();
+  if (removed.requests || removed.plans) {
+    console.log(`Graduation demo: removed ${removed.requests} exit-exam request(s) and ${removed.plans} graduation plan(s) of students that no longer exist.`);
+  }
   const { course } = await giveOneFailedCourse();
   console.log(`Graduation demo: ${EXIT_EXAM_STUDENT} (Malak Sherif) has one failed remaining course (${course}) for an exit-exam request.`);
   await mongoose.disconnect();
