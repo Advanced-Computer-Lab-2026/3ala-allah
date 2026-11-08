@@ -24,7 +24,7 @@ const exitExamRequestSchema = new mongoose.Schema({
   course_name: { type: String, trim: true },
   credit_hours: { type: Number, min: 0 },
   reason_type: { type: String, enum: EXIT_EXAM_REASONS, required: true },
-  explanation: { type: String, required: true, trim: true, maxlength: 1000 },
+  explanation: { type: String, trim: true, maxlength: 1000, default: '' }, // required only for OTHER
   requested_by: { type: String, ref: 'User', required: true }, // the Advisor
   status: { type: String, enum: EXIT_EXAM_STATUSES, default: 'PENDING' },
   // Req 109: the Coordinator's decision.
