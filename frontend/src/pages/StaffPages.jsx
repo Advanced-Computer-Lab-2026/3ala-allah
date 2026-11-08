@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import StudentPreferences from '../../../components/AdvisorManagement/StudentPreferences';
 import './advising.css';
 import { AcademicHistory, MandatoryCourses, StaffSchedule, Transcript } from './records';
+import { ExitExamPanel } from './GraduationPages';
 import {
   Badge, Button, Card, Details, ErrorText, Loading, Muted, Page, Pager, StatusBadge, Table, Tabs,
   fmtDateTime, inputClass, titleCase, useApi,
@@ -25,8 +26,11 @@ function Select({ label, value, onChange, options }) {
 const opts = (list = []) => list.map((v) => (typeof v === 'object' ? v : { value: v, label: titleCase(v) }));
 const plain = (list = []) => list.map((v) => ({ value: String(v), label: String(v) }));
 
-/** Tabs with one advising student's records. `canSeeRecords` is false for the Administrator (Req 54-58, 61 are staff-only). */
-function StudentRecordTabs({ student, canSeeRecords }) {
+/**
+ * Tabs with one advising student's records. `canSeeRecords` is false for the Administrator (Req 54-58, 61 are staff-only).
+ * `isAdvisor`: the Advisor can request an exit exam from the Exit exam tab (Req 108); the Coordinator only views it.
+ */
+function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
   const advising = student.studentType === 'ADVISING';
   const tabs = [
     { id: 'schedule', label: 'Schedule' },
@@ -35,6 +39,7 @@ function StudentRecordTabs({ student, canSeeRecords }) {
       { id: 'transcript', label: 'Transcript' },
       { id: 'mandatory', label: 'Failed & unattended' },
       { id: 'preferences', label: 'Preferences' },
+      { id: 'exit-exam', label: 'Exit exam' },
     ] : []),
   ];
   const [tab, setTab] = useState('schedule');
@@ -47,6 +52,7 @@ function StudentRecordTabs({ student, canSeeRecords }) {
       {tab === 'transcript' && <Transcript studentRef={student.id} />}
       {tab === 'mandatory' && <MandatoryCourses studentId={student.id} />}
       {tab === 'preferences' && <div className="adv-page" style={{ padding: 0, maxWidth: 'none' }}><StudentPreferences studentId={student.id} /></div>}
+      {tab === 'exit-exam' && <ExitExamPanel studentRef={student.id} canRequest={isAdvisor} />}
     </>
   );
 }
@@ -246,7 +252,7 @@ function AdvisingDetails({ studentRef, onClose }) {
               data.academicSummary && ['Failed / unattended', `${data.academicSummary.failedCourses} / ${data.academicSummary.unattendedCourses}`],
             ]} />
           </div>
-          <StudentRecordTabs student={{ id: s.id, studentType: 'ADVISING' }} canSeeRecords />
+          <StudentRecordTabs student={{ id: s.id, studentType: 'ADVISING' }} canSeeRecords isAdvisor />
         </>
       )}
     </Card>

@@ -72,6 +72,7 @@ async function run() {
   await seedNotifications();
   await seedWallets();
   runSeed('seedFinancialRecords.js'); // Person 9: needs the students and their wallets above
+  runSeed('seedGraduation.js'); // Person 7: exit-exam and graduation-plan demo data (needs the academic records)
 }
 
 run().catch((e) => { console.error(e); process.exit(1); });

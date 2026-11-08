@@ -7,6 +7,7 @@ import { AdvisorsPage, MyAdvisingPage } from './pages/AdvisingPages';
 import { AdvisorDirectoryPage, StudentDirectoryPage } from './pages/StaffPages';
 import { MyRecordPage, MySchedulePage, SwapGroupsPage, WalletPage } from './pages/StudentPages';
 import { FinancialRecordsPage, MyPaymentsPage } from './pages/FinancePages';
+import { AdvisorExitExamsPage } from './pages/GraduationPages';
 import Profile from '../../components/Account/Profile';
 import Notifications from '../../components/Account/Notifications';
 import AdminUserManagement from '../../components/Account/AdminUserManagement';
@@ -45,6 +46,7 @@ function pagesFor(user) {
     case 'ADVISOR':
       return [...common,
         { path: '/advising-students', label: 'Advising students', element: <AdvisorDirectoryPage /> },
+        { path: '/exit-exams', label: 'Exit exams', element: <AdvisorExitExamsPage /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADVISOR" /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="ADVISOR" /> },
       ];
