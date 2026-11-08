@@ -243,7 +243,19 @@ async function decide(id, { decision, note, by }) {
   return details(updated._id);
 }
 
+// ------------------------------------------------------------------------------------------ Req 115 (student)
+
+/** Req 115: the exit-exam requests submitted for this Advising Student, with status and Coordinator response. */
+async function forStudent(studentId) {
+  const StudentProfile = require('../models/StudentProfile');
+  const profile = await StudentProfile.findById(studentId).lean();
+  if (!profile || profile.student_type !== 'ADVISING') throw new HttpError(403, 'Exit exams are only available to Advising Students.');
+  const requests = await ExitExamRequest.find({ student_id: studentId }).sort({ created_at: -1 }).lean();
+  const users = await usersFor(requests);
+  return requests.map((r) => presentRequest(r, users));
+}
+
 module.exports = {
   REASON_LABEL, STATUS_LABEL, presentRequest, presentWithStudents, usersFor, notify, notifyCoordinators,
-  eligibility, createRequest, listByAdvisor, listAll, details, decide,
+  eligibility, createRequest, listByAdvisor, listAll, details, decide, forStudent,
 };

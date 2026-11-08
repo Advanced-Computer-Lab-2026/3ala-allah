@@ -314,3 +314,26 @@ test('Req 113: accepting confirms the plan; it stays read-only and is decided on
   assert.strictEqual((await get(u.coord, '/?status=ACCEPTED')).body.total, 1);
   assert.strictEqual(await Notification.countDocuments({ user_id: u.clean._id, message: /graduation plan was accepted/ }), 1);
 });
+
+// ------------------------------------------------------------------------------------------ Req 114
+test('Req 114: the student sees their plan only after the Coordinator accepts it', async () => {
+  // Sara Single's plan is still a draft: nothing to show.
+  const draft = await get(u.single, '/me');
+  assert.strictEqual(draft.status, 200);
+  assert.strictEqual(draft.body.plan, null);
+  const sarasDraft = await GraduationPlan.findOne({ student_id: u.single._id }).lean();
+  assert.strictEqual((await get(u.single, `/${sarasDraft._id}`)).status, 403, 'students only use /me');
+
+  // Karim Clean's plan was accepted (the race in the previous test may have rejected it; make sure it is accepted).
+  await GraduationPlan.updateOne({ student_id: u.clean._id, advisor_id: u.advisor._id },
+    { $set: { status: 'ACCEPTED', is_locked: true, 'decision.result': 'ACCEPTED', 'decision.note': 'Accepted.', 'decision.by': u.coord._id, 'decision.at': new Date() } });
+  const res = await get(u.clean, '/me');
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.plan.status, 'ACCEPTED');
+  assert.strictEqual(res.body.plan.student.studentId, '51-1003');
+  assert.strictEqual(res.body.plan.validation.terms.reduce((n, t) => n + t.courses.length, 0), 3);
+  assert.strictEqual(res.body.plan.decision.note, 'Accepted.');
+
+  assert.strictEqual((await get(u.normal, '/me')).status, 403, 'normal students have no graduation plan');
+  assert.strictEqual((await get(u.advisor, '/me')).status, 403);
+});

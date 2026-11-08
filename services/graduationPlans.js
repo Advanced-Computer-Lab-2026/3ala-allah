@@ -221,6 +221,7 @@ async function getPlanFor(id, user) {
 function canSee(plan, user) {
   if (user.role === 'ADVISOR') return plan.advisor_id === user._id;
   if (user.role === 'COORDINATOR') return plan.status !== 'DRAFT';
+  if (user.role === 'STUDENT') return plan.student_id === user._id && plan.status === 'ACCEPTED'; // Req 114
   return false;
 }
 
@@ -438,5 +439,15 @@ async function decidePlan(id, { decision, note, by }) {
 module.exports = {
   STATUS_LABEL, newPlanTerms, storedTerms, termContext, evaluate, toAssignments, toTermsDoc, presentPlan, studentSummary,
   planningContext, preview, createPlan, listMine, getPlanFor, canSee, updatePlan, deletePlan, submitPlan,
-  listSubmitted, reviewFilterOptions, decidePlan,
+  listSubmitted, reviewFilterOptions, decidePlan, myAcceptedPlan,
 };
+
+// ------------------------------------------------------------------------------------------ Req 114 (student)
+
+/** Req 114: the Advising Student's accepted plan, or null. Drafts and plans waiting for the Coordinator are hidden. */
+async function myAcceptedPlan(studentId) {
+  const profile = await StudentProfile.findById(studentId).lean();
+  if (!profile || profile.student_type !== 'ADVISING') throw new HttpError(403, 'Graduation plans are only available to Advising Students.');
+  const plan = await GraduationPlan.findOne({ student_id: studentId, status: 'ACCEPTED' }).lean();
+  return plan ? presentPlan(plan) : null;
+}

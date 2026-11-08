@@ -1,5 +1,6 @@
 // Person 7: exit-exam requests. Mounted at /api/exit-exams.
 //   Advisor                GET  /mine                     requests I submitted
+//   Advising Student       GET  /me                       requests submitted for me + Coordinator response   Req 115
 //   Advisor / Coordinator  GET  /student/:studentRef      eligibility + the student's requests      Req 108
 //   Advisor                POST /student/:studentRef      request an exit exam                      Req 108
 //   Coordinator            GET  /?status=&q=&page=        all requests, search + status filter      Req 109
@@ -19,6 +20,7 @@ const resolve = (req, res, next) => Promise.resolve(resolveStudent(req, res, nex
 router.use(protect);
 
 router.get('/mine', requireRole('ADVISOR'), wrap(c.mine));
+router.get('/me', requireRole('STUDENT'), wrap(c.myRequests));
 router.get('/student/:studentRef', requireRole('ADVISOR', 'COORDINATOR'), resolve, wrap(c.studentRequests));
 router.post('/student/:studentRef', requireRole('ADVISOR'), resolve, wrap(c.create));
 

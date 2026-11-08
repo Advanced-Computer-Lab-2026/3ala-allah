@@ -56,4 +56,9 @@ async function decide(req, res) {
   res.json({ plan: await plans.decidePlan(req.params.id, { decision: req.body?.decision, note: req.body?.note, by: req.user._id }) });
 }
 
-module.exports = { planning, preview, create, mine, details, update, remove, submit, list, options, decide };
+// GET /api/graduation-plans/me   the Advising Student's accepted plan (Req 114)
+async function myPlan(req, res) {
+  res.json({ plan: await plans.myAcceptedPlan(req.user._id) });
+}
+
+module.exports = { planning, preview, create, mine, details, update, remove, submit, list, options, decide, myPlan };

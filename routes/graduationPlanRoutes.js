@@ -3,6 +3,7 @@
 //   Coordinator GET /options                            filter values                              Req 111
 //   Coordinator POST /:id/decision                      accept / reject with a note                Req 113
 //   Advisor   GET  /mine?status=                         my plans (drafts are private to me)        Req 106, 110
+//   Student   GET  /me                                   my ACCEPTED plan (null until accepted)     Req 114
 //   Advisor   GET  /student/:studentRef                  planning page: terms, limits, courses      Req 103
 //   Advisor   POST /student/:studentRef/preview          validate assignments without saving        Req 103
 //   Advisor   POST /student/:studentRef                  create the plan as a private draft         Req 103, 106
@@ -28,6 +29,7 @@ router.use(protect);
 router.get('/', coordinator, wrap(c.list));
 router.get('/options', coordinator, wrap(c.options));
 router.get('/mine', advisor, wrap(c.mine));
+router.get('/me', requireRole('STUDENT'), wrap(c.myPlan));
 router.get('/student/:studentRef', advisor, resolve, wrap(c.planning));
 router.post('/student/:studentRef/preview', advisor, resolve, wrap(c.preview));
 router.post('/student/:studentRef', advisor, resolve, wrap(c.create));

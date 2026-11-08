@@ -194,3 +194,19 @@ test('the requesting Advisor can open their request; another Advisor cannot', as
   assert.strictEqual((await get(u.advisor2, `/${r._id}`)).status, 403);
   assert.strictEqual((await get(u.coord, `/${r._id}`)).status, 200);
 });
+
+// ------------------------------------------------------------------------------------------ Req 115
+test('Req 115: the student sees the status and Coordinator response of requests submitted for them', async () => {
+  const res = await get(u.single, '/me');
+  assert.strictEqual(res.status, 200);
+  assert.ok(res.body.requests.length >= 2, 'the rejected and the later request');
+  const rejected = res.body.requests.find((r) => r.status === 'REJECTED');
+  assert.strictEqual(rejected.coordinatorNote, 'CSEN 701 is offered in Winter 2027; place it there.');
+  assert.strictEqual(rejected.decidedBy.fullName, 'Rania Lotfy');
+  assert.strictEqual(rejected.course.code, 'CSEN 701');
+
+  const none = await get(u.clean, '/me');
+  assert.deepStrictEqual(none.body.requests, [], 'another student sees only their own (none)');
+  assert.strictEqual((await get(u.normal, '/me')).status, 403);
+  assert.strictEqual((await get(u.advisor, '/me')).status, 403);
+});

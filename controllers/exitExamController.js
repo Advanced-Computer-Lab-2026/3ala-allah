@@ -38,4 +38,9 @@ async function decide(req, res) {
   res.json({ request: await exitExams.decide(req.params.id, { decision: req.body?.decision, note: req.body?.note, by: req.user._id }) });
 }
 
-module.exports = { studentRequests, create, mine, list, details, decide };
+// GET /api/exit-exams/me   the Advising Student's own requests (Req 115)
+async function myRequests(req, res) {
+  res.json({ requests: await exitExams.forStudent(req.user._id) });
+}
+
+module.exports = { studentRequests, create, mine, list, details, decide, myRequests };
