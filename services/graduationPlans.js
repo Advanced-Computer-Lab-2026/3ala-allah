@@ -419,8 +419,10 @@ async function decidePlan(id, { decision, note, by }) {
     { returnDocument: 'after' },
   ).lean();
   if (!updated) {
-    const plan = await GraduationPlan.findById(String(id)).select('status').lean();
-    if (!plan || plan.status === 'DRAFT') throw new HttpError(404, 'Submitted graduation plan not found.');
+    const plan = await GraduationPlan.findById(String(id)).select('status decision').lean();
+    // A draft that was never submitted stays private (404). A plan the Coordinator already accepted, or rejected back
+    // to a draft (possibly a moment ago by another Coordinator), was decided (409).
+    if (!plan || (plan.status === 'DRAFT' && !plan.decision?.result)) throw new HttpError(404, 'Submitted graduation plan not found.');
     throw new HttpError(409, 'This plan has already been decided.');
   }
 
