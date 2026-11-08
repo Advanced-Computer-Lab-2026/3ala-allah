@@ -288,7 +288,7 @@ test('Req 113: rejecting needs a note and returns the plan to its Advisor as a p
 
   assert.strictEqual((await get(u.coord, '/')).body.total, 0, 'a returned plan is private again');
   assert.strictEqual((await get(u.coord, `/${id}`)).status, 404);
-  assert.strictEqual((await decidePlan(u.coord, id, { decision: 'ACCEPT', note: 'late' })).status, 404);
+  assert.strictEqual((await decidePlan(u.coord, id, { decision: 'ACCEPT', note: 'late' })).status, 409, 'already decided');
 
   // The Advisor corrects it and resubmits.
   const fixed = { ...CLEAN_COMPLETE(), 'CSEN 802': T.WINTER };
