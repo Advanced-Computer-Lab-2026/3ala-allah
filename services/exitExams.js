@@ -103,8 +103,10 @@ async function createRequest({ profile, user, advisorId, body = {} }) {
   const explanation = String(body.explanation ?? '').trim();
   if (!courseCode) errors.courseCode = 'Choose the failed course.';
   if (!EXIT_EXAM_REASONS.includes(reasonType)) errors.reasonType = 'Choose why the course cannot be placed.';
-  if (explanation.length < MIN_EXPLANATION) errors.explanation = `Explain why the course cannot be placed (at least ${MIN_EXPLANATION} characters).`;
-  else if (explanation.length > 1000) errors.explanation = 'The explanation must be at most 1000 characters.';
+  // The listed reasons already say why (Req 108's own examples); only "Other" needs a written explanation.
+  if (reasonType === 'OTHER' && explanation.length < MIN_EXPLANATION) {
+    errors.explanation = `With "Other reason", explain why the course cannot be placed (at least ${MIN_EXPLANATION} characters).`;
+  } else if (explanation.length > 1000) errors.explanation = 'The explanation must be at most 1000 characters.';
   if (Object.keys(errors).length) throw new HttpError(400, Object.values(errors)[0], { errors });
 
   const { failedRemaining } = await loadAcademics(profile);
