@@ -68,10 +68,23 @@ test('Req 108: the request must name the failed course, a reason and an explanat
   res = await ask(u.advisor, '51-1001', { reasonType: 'BECAUSE' });
   assert.strictEqual(res.status, 400);
   assert.ok(res.body.errors.reasonType);
-  res = await ask(u.advisor, '51-1001', { explanation: 'short' });
+  res = await ask(u.advisor, '51-1001', { reasonType: 'OTHER', explanation: 'short' });
+  assert.strictEqual(res.status, 400);
+  assert.ok(res.body.errors.explanation);
+  res = await ask(u.advisor, '51-1001', { reasonType: 'OTHER', explanation: undefined });
   assert.strictEqual(res.status, 400);
   assert.ok(res.body.errors.explanation);
   assert.strictEqual(await ExitExamRequest.countDocuments(), 0);
+});
+
+test('Req 108: with a listed reason the explanation is optional', async () => {
+  const res = await ask(u.advisor, '51-1001', { reasonType: 'NO_VALID_PLACEMENT', explanation: undefined });
+  assert.strictEqual(res.status, 201);
+  assert.strictEqual(res.body.request.reasonType, 'NO_VALID_PLACEMENT');
+  assert.strictEqual(res.body.request.explanation, '');
+  // The next tests start without a request or its notifications.
+  await ExitExamRequest.deleteMany({});
+  await Notification.deleteMany({});
 });
 
 test('Req 108: a valid request is saved as Pending, the Coordinators and the student are notified', async () => {

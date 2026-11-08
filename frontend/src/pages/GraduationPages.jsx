@@ -24,7 +24,7 @@ export function ExitExamSummary({ request: r }) {
       </div>
       <Details rows={[
         ['Reason', r.reasonLabel],
-        ['Explanation', r.explanation],
+        r.explanation && ['Explanation', r.explanation],
         ['Requested', `${fmtDateTime(r.requestedAt)}${r.requestedBy ? ` by ${r.requestedBy.fullName}` : ''}`],
         r.decidedAt && ['Decision', `${r.statusLabel} on ${fmtDateTime(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy.fullName}` : ''}`],
         r.decidedAt && ['Coordinator note', r.coordinatorNote],
@@ -33,6 +33,8 @@ export function ExitExamSummary({ request: r }) {
   );
 }
 
+const MIN_EXPLANATION = 10;
+
 /** Req 108: the exit-exam section of one advising student. `canRequest` = the Advisor may submit a request. */
 export function ExitExamPanel({ studentRef, canRequest }) {
   const { data, error, loading, reload } = useApi(`/exit-exams/student/${studentRef}`);
@@ -40,6 +42,13 @@ export function ExitExamPanel({ studentRef, canRequest }) {
   const [explanation, setExplanation] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState({ ok: '', error: '', fields: {} });
+  // Req 108: the listed reasons explain themselves; "Other reason" needs a written explanation.
+  const explanationRequired = reasonType === 'OTHER';
+  const typed = explanation.trim().length;
+  const missing = [
+    !reasonType && 'choose a reason',
+    explanationRequired && typed < MIN_EXPLANATION && `write an explanation of at least ${MIN_EXPLANATION} characters (${typed}/${MIN_EXPLANATION})`,
+  ].filter(Boolean);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -94,12 +103,15 @@ export function ExitExamPanel({ studentRef, canRequest }) {
               {result.fields.reasonType && <p className="mt-1 text-xs text-error-text">{result.fields.reasonType}</p>}
             </fieldset>
             <label className="block">
-              <span className="mb-1 block text-xs font-medium text-gray-600">Explanation</span>
+              <span className="mb-1 block text-xs font-medium text-gray-600">Explanation{explanationRequired ? '' : ' (optional)'}</span>
               <textarea className={`${inputClass} w-full`} rows={3} maxLength={1000} value={explanation} onChange={(e) => setExplanation(e.target.value)}
                 placeholder="e.g., CSEN 701 is only offered in Winter, and the student's last term is Summer." />
               {result.fields.explanation && <span className="mt-1 block text-xs text-error-text">{result.fields.explanation}</span>}
             </label>
-            <Button type="submit" disabled={busy || !reasonType || explanation.trim().length < 10}>{busy ? 'Sending…' : 'Request exit exam'}</Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={busy || missing.length > 0}>{busy ? 'Sending…' : 'Request exit exam'}</Button>
+              {missing.length > 0 && <span className="text-xs text-gray-600">To send the request, {missing.join(' and ')}.</span>}
+            </div>
           </form>
         )}
       </section>
