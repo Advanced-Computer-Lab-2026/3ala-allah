@@ -193,7 +193,13 @@ export function PlanEditor({ studentRef, onBack }) {
         {plan?.decision?.result === 'REJECTED' && plan.status === 'DRAFT' && (
           <Alert tone="warning">The Coordinator returned this plan on {fmtDateTime(plan.decision.at)}: “{plan.decision.note}” Correct it and submit it again.</Alert>
         )}
-        {otherPlan && <Alert tone="warning">{otherPlan.advisorName}'s plan for this student is already {otherPlan.statusLabel.toLowerCase()}. A second plan cannot be submitted while it is.</Alert>}
+        {otherPlan && (
+          <Alert tone="warning">
+            {otherPlan.status === 'ACCEPTED'
+              ? `${otherPlan.advisorName ?? 'Another Advisor'}'s graduation plan for this student has already been accepted, so another plan cannot be submitted.`
+              : `${otherPlan.advisorName ?? 'Another Advisor'} has already submitted a graduation plan for this student, so another plan cannot be submitted unless the Coordinator rejects it.`}
+          </Alert>
+        )}
         {exitExam?.status === 'APPROVED' && (
           <Alert tone="success">Exit exam {exitExam.requestNumber} is approved for {exitExam.courseCode}: you can leave that course unassigned.</Alert>
         )}
