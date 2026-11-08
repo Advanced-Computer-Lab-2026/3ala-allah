@@ -10,6 +10,7 @@ import { FinancialRecordsPage, MyPaymentsPage } from './pages/FinancePages';
 import { AdvisorExitExamsPage, ExitExamReviewPage } from './pages/GraduationPages';
 import { AdvisorGraduationPlansPage } from './pages/GraduationPlanPages';
 import { CoordinatorPlansPage } from './pages/GraduationReviewPages';
+import { StudentGraduationPage } from './pages/StudentGraduationPage';
 import Profile from '../../components/Account/Profile';
 import Notifications from '../../components/Account/Notifications';
 import AdminUserManagement from '../../components/Account/AdminUserManagement';
@@ -61,6 +62,7 @@ function pagesFor(user) {
           { path: '/schedule', label: 'My schedule', element: <MySchedulePage /> },
           { path: '/record', label: 'Academic record', element: <MyRecordPage /> },
           { path: '/my-advising', label: 'My advising', element: <MyAdvisingPage /> },
+          { path: '/graduation', label: 'Graduation plan', element: <StudentGraduationPage /> },
           { path: '/wallet', label: 'Wallet', element: <WalletPage /> },
           { path: '/payments', label: 'Extra-hours payments', element: <MyPaymentsPage /> },
         ]
