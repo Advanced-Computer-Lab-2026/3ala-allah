@@ -200,7 +200,9 @@ test('Req 115: the student sees the status and Coordinator response of requests 
   const res = await get(u.single, '/me');
   assert.strictEqual(res.status, 200);
   assert.ok(res.body.requests.length >= 2, 'the rejected and the later request');
-  const rejected = res.body.requests.find((r) => r.status === 'REJECTED');
+  // (the earlier approve/reject race may have added a second rejected request, so pick this one by its note)
+  const rejected = res.body.requests.find((r) => r.status === 'REJECTED' && r.coordinatorNote.startsWith('CSEN 701 is offered'));
+  assert.ok(rejected);
   assert.strictEqual(rejected.coordinatorNote, 'CSEN 701 is offered in Winter 2027; place it there.');
   assert.strictEqual(rejected.decidedBy.fullName, 'Rania Lotfy');
   assert.strictEqual(rejected.course.code, 'CSEN 701');
