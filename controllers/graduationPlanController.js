@@ -41,4 +41,19 @@ async function submit(req, res) {
   res.json({ plan: await plans.submitPlan({ id: req.params.id, advisorId: req.user._id, assignments: req.body?.assignments }) });
 }
 
-module.exports = { planning, preview, create, mine, details, update, remove, submit };
+// GET /api/graduation-plans?status=&advisorId=&from=&to=&q=&page=   Coordinator (Req 110-112)
+async function list(req, res) {
+  res.json(await plans.listSubmitted(req.query));
+}
+
+// GET /api/graduation-plans/options   filter values (Req 111)
+async function options(req, res) {
+  res.json(await plans.reviewFilterOptions());
+}
+
+// POST /api/graduation-plans/:id/decision   { decision: 'ACCEPT' | 'REJECT', note }   (Req 113)
+async function decide(req, res) {
+  res.json({ plan: await plans.decidePlan(req.params.id, { decision: req.body?.decision, note: req.body?.note, by: req.user._id }) });
+}
+
+module.exports = { planning, preview, create, mine, details, update, remove, submit, list, options, decide };

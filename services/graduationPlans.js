@@ -210,7 +210,7 @@ async function listMine(advisorId, query = {}) {
 
 /**
  * One plan, if this user may see it. Req 106: a draft is visible only to its creating Advisor.
- * (Later requirements add the Coordinator's and the student's views.)
+ * Req 110: the Coordinator sees every submitted (or accepted) plan.
  */
 async function getPlanFor(id, user) {
   const plan = await GraduationPlan.findById(String(id)).lean();
@@ -219,7 +219,9 @@ async function getPlanFor(id, user) {
 }
 
 function canSee(plan, user) {
-  return user.role === 'ADVISOR' && plan.advisor_id === user._id;
+  if (user.role === 'ADVISOR') return plan.advisor_id === user._id;
+  if (user.role === 'COORDINATOR') return plan.status !== 'DRAFT';
+  return false;
 }
 
 // ------------------------------------------------------------------------------ Req 104, 105, 107 (Advisor)
@@ -303,7 +305,138 @@ async function submitPlan({ id, advisorId, assignments }) {
   return presentPlan(updated);
 }
 
+// ------------------------------------------------------------------------------ Req 110-113 (Coordinator)
+const REVIEW_STATUSES = ['SUBMITTED', 'ACCEPTED']; // drafts are private to their Advisor (Req 106, 110, 111)
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function parseDate(value, endOfDay) {
+  if (!value) return null;
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}` : value);
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, `"${value}" is not a valid date.`);
+  return d;
+}
+
+/**
+ * Req 110-112: every submitted plan for the Coordinator (never drafts).
+ *   status     SUBMITTED | ACCEPTED                     (Req 111)
+ *   advisorId  the creating Advisor                     (Req 111)
+ *   from, to   submission date range, YYYY-MM-DD        (Req 111)
+ *   q          student ID, or the Advisor's name / GUC email (Req 112); the student's name also matches
+ */
+async function listSubmitted(query = {}) {
+  const filter = { status: { $in: REVIEW_STATUSES } };
+  const status = String(query.status ?? '').toUpperCase();
+  if (status) {
+    if (!REVIEW_STATUSES.includes(status)) throw new HttpError(400, 'Status must be Submitted or Accepted. Drafts are private to their Advisor.');
+    filter.status = status;
+  }
+  if (query.advisorId) filter.advisor_id = String(query.advisorId);
+  const from = parseDate(query.from, false);
+  const to = parseDate(query.to, true);
+  if (from || to) filter.submitted_at = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
+  if (from && to && from > to) throw new HttpError(400, 'The "from" date must be before the "to" date.');
+
+  const q = String(query.q ?? '').trim();
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    const [profiles, advisors, students] = await Promise.all([
+      StudentProfile.find({ guc_student_id: rx }).select('_id').lean(),
+      User.find({ role: 'ADVISOR', $or: [{ full_name: rx }, { guc_email: rx }] }).select('_id').lean(),
+      User.find({ role: 'STUDENT', full_name: rx }).select('_id').lean(),
+    ]);
+    filter.$or = [
+      { student_id: { $in: [...profiles, ...students].map((p) => p._id) } },
+      { advisor_id: { $in: advisors.map((a) => a._id) } },
+    ];
+  }
+
+  const limit = Math.min(Math.max(parseInt(query.limit, 10) || 20, 1), 100);
+  const total = await GraduationPlan.countDocuments(filter);
+  const totalPages = Math.max(Math.ceil(total / limit), 1);
+  const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), totalPages);
+  const plans = await GraduationPlan.find(filter).sort({ submitted_at: -1 }).skip((page - 1) * limit).limit(limit).lean();
+
+  const ids = [...new Set(plans.flatMap((p) => [p.student_id, p.advisor_id]))];
+  const [users, profiles] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select('full_name guc_email').lean(),
+    StudentProfile.find({ _id: { $in: plans.map((p) => p.student_id) } }).select('guc_student_id major current_semester').lean(),
+  ]);
+  const userBy = new Map(users.map((x) => [x._id, x]));
+  const profileBy = new Map(profiles.map((p) => [p._id, p]));
+  const awaiting = await GraduationPlan.countDocuments({ status: 'SUBMITTED' });
+  return {
+    plans: plans.map((p) => ({
+      id: p._id,
+      status: p.status,
+      statusLabel: STATUS_LABEL[p.status],
+      student: { id: p.student_id, studentId: profileBy.get(p.student_id)?.guc_student_id, fullName: userBy.get(p.student_id)?.full_name,
+        major: profileBy.get(p.student_id)?.major, currentSemester: profileBy.get(p.student_id)?.current_semester },
+      advisor: { id: p.advisor_id, fullName: userBy.get(p.advisor_id)?.full_name, email: userBy.get(p.advisor_id)?.guc_email },
+      assignedCourses: p.terms.reduce((n, t) => n + t.courses.length, 0),
+      usesExitExam: Boolean(p.exit_exam_request_id),
+      submittedAt: p.submitted_at,
+      decision: p.decision?.result ? { result: p.decision.result, at: p.decision.at } : null,
+    })),
+    total, page, totalPages, awaiting,
+  };
+}
+
+/** Filter drop-down values: statuses and the Advisors who have submitted plans. */
+async function reviewFilterOptions() {
+  const advisorIds = await GraduationPlan.distinct('advisor_id', { status: { $in: REVIEW_STATUSES } });
+  const advisors = await User.find({ _id: { $in: advisorIds } }).select('full_name guc_email').sort({ full_name: 1 }).lean();
+  return {
+    statuses: REVIEW_STATUSES.map((value) => ({ value, label: STATUS_LABEL[value] })),
+    advisors: advisors.map((a) => ({ value: a._id, label: a.full_name, email: a.guc_email })),
+  };
+}
+
+/**
+ * Req 113: accept or reject a SUBMITTED plan with a response note.
+ *   accept -> ACCEPTED: the student can complete the remaining requirements within one year; the student can see it.
+ *   reject -> back to DRAFT (private to its Advisor again, unlocked) so it can be corrected and resubmitted.
+ * One conditional update, so two Coordinators cannot decide the same plan twice.
+ */
+async function decidePlan(id, { decision, note, by }) {
+  const result = { ACCEPT: 'ACCEPTED', REJECT: 'REJECTED' }[String(decision ?? '').toUpperCase()];
+  if (!result) throw new HttpError(400, 'Choose accept or reject.', { errors: { decision: 'Choose accept or reject.' } });
+  const text = String(note ?? '').trim();
+  if (!text) throw new HttpError(400, 'Write a response note for the Advisor.', { errors: { note: 'A response note is required.' } });
+  if (text.length > 1000) throw new HttpError(400, 'The note must be at most 1000 characters.', { errors: { note: 'Too long.' } });
+
+  const now = new Date();
+  const updated = await GraduationPlan.findOneAndUpdate(
+    { _id: String(id), status: 'SUBMITTED' },
+    {
+      $set: {
+        status: result === 'ACCEPTED' ? 'ACCEPTED' : 'DRAFT',
+        is_locked: result === 'ACCEPTED',
+        decision: { result, note: text, by, at: now },
+      },
+      $push: { history: { action: result, by, at: now, note: text } },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!updated) {
+    const plan = await GraduationPlan.findById(String(id)).select('status').lean();
+    if (!plan || plan.status === 'DRAFT') throw new HttpError(404, 'Submitted graduation plan not found.');
+    throw new HttpError(409, 'This plan has already been decided.');
+  }
+
+  const profile = await StudentProfile.findById(updated.student_id).lean();
+  const student = await studentSummary(profile);
+  const { notify } = require('./exitExams');
+  if (result === 'ACCEPTED') {
+    await notify(updated.advisor_id, `The graduation plan for ${student.fullName} (${student.studentId}) was accepted. Note: ${text}`);
+    await notify(updated.student_id, `Your graduation plan was accepted by the Coordinator. You can view it under "Graduation plan". Note: ${text}`);
+  } else {
+    await notify(updated.advisor_id, `The graduation plan for ${student.fullName} (${student.studentId}) was rejected and returned to your drafts. Note: ${text}`);
+  }
+  return presentPlan(updated);
+}
+
 module.exports = {
   STATUS_LABEL, newPlanTerms, storedTerms, termContext, evaluate, toAssignments, toTermsDoc, presentPlan, studentSummary,
   planningContext, preview, createPlan, listMine, getPlanFor, canSee, updatePlan, deletePlan, submitPlan,
+  listSubmitted, reviewFilterOptions, decidePlan,
 };

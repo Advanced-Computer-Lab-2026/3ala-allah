@@ -105,7 +105,7 @@ test('Req 106: a draft is visible only to the Advisor who created it', async () 
   const plan = await GraduationPlan.findOne({ advisor_id: u.advisor._id }).lean();
   assert.strictEqual((await get(u.advisor, `/${plan._id}`)).status, 200);
   assert.strictEqual((await get(u.advisor2, `/${plan._id}`)).status, 404, 'another Advisor');
-  assert.strictEqual((await get(u.coord, `/${plan._id}`)).status, 403, 'the Coordinator');
+  assert.strictEqual((await get(u.coord, `/${plan._id}`)).status, 404, 'the Coordinator cannot open a draft');
   assert.strictEqual((await get(u.clean, `/${plan._id}`)).status, 403, 'the student');
 
   const otherView = await get(u.advisor2, '/student/51-1003');
@@ -216,4 +216,101 @@ test('Req 107: with an approved exit exam the failed course may stay unassigned;
   const approved = await post(u.advisor, `/student/51-1001/preview`, { assignments: {} });
   assert.ok(!approved.body.validation.unassigned.includes('CSEN 701'), 'the approved exam replaces CSEN 701');
   assert.strictEqual(approved.body.validation.exitExamCourse, 'CSEN 701');
+});
+
+// ------------------------------------------------------------------------------------------ Req 110-113
+const decidePlan = (user, id, body) => post(user, `/${id}/decision`, body);
+
+test('Req 110: the Coordinator sees every submitted plan, never drafts; the Advisor sees the plans they submitted', async () => {
+  assert.strictEqual((await get(u.advisor, '/')).status, 403);
+  assert.strictEqual((await get(u.admin, '/')).status, 403);
+  const list = await get(u.coord, '/');
+  assert.strictEqual(list.status, 200);
+  assert.strictEqual(list.body.total, 1, 'Karim Clean\'s submitted plan only; Sara Single\'s draft is private');
+  const row = list.body.plans[0];
+  assert.strictEqual(row.student.studentId, '51-1003');
+  assert.strictEqual(row.advisor.fullName, 'Amr Hassan');
+  assert.strictEqual(row.status, 'SUBMITTED');
+  assert.strictEqual(row.assignedCourses, 3);
+  assert.strictEqual(list.body.awaiting, 1);
+
+  const details = await get(u.coord, `/${row.id}`);
+  assert.strictEqual(details.status, 200);
+  assert.strictEqual(details.body.plan.validation.canSubmit, true);
+
+  const mineSubmitted = await get(u.advisor, '/mine?status=SUBMITTED');
+  assert.deepStrictEqual(mineSubmitted.body.plans.map((p) => p.student.studentId), ['51-1003']);
+});
+
+test('Req 111: filter by status, Advisor and submission date; drafts cannot be asked for', async () => {
+  const options = await get(u.coord, '/options');
+  assert.deepStrictEqual(options.body.statuses.map((s) => s.value), ['SUBMITTED', 'ACCEPTED']);
+  assert.deepStrictEqual(options.body.advisors.map((a) => a.label), ['Amr Hassan']);
+
+  assert.strictEqual((await get(u.coord, '/?status=SUBMITTED')).body.total, 1);
+  assert.strictEqual((await get(u.coord, '/?status=ACCEPTED')).body.total, 0);
+  assert.strictEqual((await get(u.coord, '/?status=DRAFT')).status, 400);
+  assert.strictEqual((await get(u.coord, `/?advisorId=${u.advisor._id}`)).body.total, 1);
+  assert.strictEqual((await get(u.coord, `/?advisorId=${u.advisor2._id}`)).body.total, 0);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.strictEqual((await get(u.coord, `/?from=${today}&to=${today}`)).body.total, 1);
+  assert.strictEqual((await get(u.coord, '/?to=2020-01-01')).body.total, 0);
+  assert.strictEqual((await get(u.coord, '/?from=2999-01-01')).body.total, 0);
+  assert.strictEqual((await get(u.coord, '/?from=not-a-date')).status, 400);
+  assert.strictEqual((await get(u.coord, '/?from=2027-01-01&to=2026-01-01')).status, 400);
+});
+
+test('Req 112: search by student ID or the Advisor\'s name or GUC email', async () => {
+  for (const q of ['51-1003', '51-10', 'amr', 'Amr Hassan', 'advisor@guc.edu.eg', 'Karim']) {
+    assert.strictEqual((await get(u.coord, `/?q=${encodeURIComponent(q)}`)).body.total, 1, q);
+  }
+  for (const q of ['51-1001', 'salma', 'advisor2@', '(']) {
+    const res = await get(u.coord, `/?q=${encodeURIComponent(q)}`);
+    assert.strictEqual(res.status, 200, q);
+    assert.strictEqual(res.body.total, 0, q);
+  }
+});
+
+test('Req 113: rejecting needs a note and returns the plan to its Advisor as a private draft', async () => {
+  const id = await cleanPlanId();
+  assert.strictEqual((await decidePlan(u.advisor, id, { decision: 'ACCEPT', note: 'x' })).status, 403);
+  assert.strictEqual((await decidePlan(u.coord, id, { decision: 'ACCEPT', note: ' ' })).status, 400);
+  assert.strictEqual((await decidePlan(u.coord, id, { decision: 'MAYBE', note: 'x' })).status, 400);
+
+  const res = await decidePlan(u.coord, id, { decision: 'REJECT', note: 'Move CSEN 802 to Winter to balance the load.' });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.plan.status, 'DRAFT');
+  assert.strictEqual(res.body.plan.statusLabel, 'Returned draft');
+  assert.strictEqual(res.body.plan.decision.result, 'REJECTED');
+  const stored = await GraduationPlan.findById(id).lean();
+  assert.strictEqual(stored.is_locked, false);
+  assert.strictEqual(await Notification.countDocuments({ user_id: u.advisor._id, message: /rejected and returned to your drafts/ }), 1);
+
+  assert.strictEqual((await get(u.coord, '/')).body.total, 0, 'a returned plan is private again');
+  assert.strictEqual((await get(u.coord, `/${id}`)).status, 404);
+  assert.strictEqual((await decidePlan(u.coord, id, { decision: 'ACCEPT', note: 'late' })).status, 404);
+
+  // The Advisor corrects it and resubmits.
+  const fixed = { ...CLEAN_COMPLETE(), 'CSEN 802': T.WINTER };
+  assert.strictEqual((await put(u.advisor, `/${id}`, { assignments: fixed })).status, 200);
+  const again = await post(u.advisor, `/${id}/submit`, {});
+  assert.strictEqual(again.status, 200);
+  assert.strictEqual(again.body.plan.status, 'SUBMITTED');
+});
+
+test('Req 113: accepting confirms the plan; it stays read-only and is decided only once', async () => {
+  const id = await cleanPlanId();
+  const results = await Promise.all([
+    decidePlan(u.coord, id, { decision: 'ACCEPT', note: 'The student can graduate within one year.' }),
+    decidePlan(u.coord2, id, { decision: 'REJECT', note: 'No.' }),
+  ]);
+  assert.deepStrictEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const stored = await GraduationPlan.findById(id).lean();
+  if (stored.status !== 'ACCEPTED') return; // the reject won the race; covered by the test above
+  assert.strictEqual(stored.is_locked, true);
+  assert.deepStrictEqual(stored.history.map((h) => h.action), ['CREATED', 'UPDATED', 'SUBMITTED', 'REJECTED', 'UPDATED', 'SUBMITTED', 'ACCEPTED']);
+  assert.strictEqual((await put(u.advisor, `/${id}`, { assignments: {} })).status, 409);
+  assert.strictEqual((await del(u.advisor, `/${id}`)).status, 409);
+  assert.strictEqual((await get(u.coord, '/?status=ACCEPTED')).body.total, 1);
+  assert.strictEqual(await Notification.countDocuments({ user_id: u.clean._id, message: /graduation plan was accepted/ }), 1);
 });
