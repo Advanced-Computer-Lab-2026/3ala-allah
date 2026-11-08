@@ -2,6 +2,9 @@
 //   Advisor                GET  /mine                     requests I submitted
 //   Advisor / Coordinator  GET  /student/:studentRef      eligibility + the student's requests      Req 108
 //   Advisor                POST /student/:studentRef      request an exit exam                      Req 108
+//   Coordinator            GET  /?status=&q=&page=        all requests, search + status filter      Req 109
+//   Coordinator / Advisor  GET  /:id                      one request (Advisor: only their own)
+//   Coordinator            POST /:id/decision             approve or reject with a note             Req 109
 // :studentRef = the student's id, GUC student ID (64-12345).
 const express = require('express');
 const { protect, requireRole } = require('../middleware/auth');
@@ -18,6 +21,10 @@ router.use(protect);
 router.get('/mine', requireRole('ADVISOR'), wrap(c.mine));
 router.get('/student/:studentRef', requireRole('ADVISOR', 'COORDINATOR'), resolve, wrap(c.studentRequests));
 router.post('/student/:studentRef', requireRole('ADVISOR'), resolve, wrap(c.create));
+
+router.get('/', requireRole('COORDINATOR'), wrap(c.list));
+router.get('/:id', requireRole('COORDINATOR', 'ADVISOR'), wrap(c.details));
+router.post('/:id/decision', requireRole('COORDINATOR'), wrap(c.decide));
 
 router.use(handleErrors);
 module.exports = router;

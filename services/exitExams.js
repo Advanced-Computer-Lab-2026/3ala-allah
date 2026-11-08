@@ -172,7 +172,78 @@ async function presentWithStudents(requests) {
   }));
 }
 
+// ------------------------------------------------------------------------------------------ Req 109 (Coordinator)
+const { EXIT_EXAM_STATUSES } = require('../models/ExitExamRequest');
+const DECISIONS = { APPROVE: 'APPROVED', REJECT: 'REJECTED' };
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Every request for the Coordinator, newest first. query = { status, q, page, limit }; q matches the request
+ *  number, course code, student ID, student name or the requesting Advisor's name / GUC email. */
+async function listAll(query = {}) {
+  const filter = {};
+  const status = String(query.status ?? '').toUpperCase();
+  if (status) {
+    if (!EXIT_EXAM_STATUSES.includes(status)) throw new HttpError(400, 'Unknown status.');
+    filter.status = status;
+  }
+  let rows = await presentWithStudents(await ExitExamRequest.find(filter).sort({ created_at: -1 }).lean());
+  const q = String(query.q ?? '').trim();
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    rows = rows.filter((r) => [r.requestNumber, r.course.code, r.student.studentId, r.student.fullName,
+      r.requestedBy?.fullName, r.requestedBy?.email].some((v) => v && rx.test(v)));
+  }
+  const limit = Math.min(Math.max(parseInt(query.limit, 10) || 20, 1), 100);
+  const total = rows.length;
+  const totalPages = Math.max(Math.ceil(total / limit), 1);
+  const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), totalPages);
+  const pending = await ExitExamRequest.countDocuments({ status: 'PENDING' });
+  return { requests: rows.slice((page - 1) * limit, page * limit), total, page, totalPages, pending };
+}
+
+async function details(id) {
+  const r = await ExitExamRequest.findById(String(id)).lean();
+  if (!r) throw new HttpError(404, 'Exit-exam request not found.');
+  const [presented] = await presentWithStudents([r]);
+  return { ...presented, history: r.history };
+}
+
+/**
+ * Req 109: approve or reject a PENDING request with a response note. One conditional update, so two
+ * Coordinators cannot both decide the same request. A rejected request closes (is_open = false): the Advisor
+ * must place the course in a valid term (or file a new request if the situation changes).
+ */
+async function decide(id, { decision, note, by }) {
+  const status = DECISIONS[String(decision ?? '').toUpperCase()];
+  if (!status) throw new HttpError(400, 'Choose approve or reject.', { errors: { decision: 'Choose approve or reject.' } });
+  const text = String(note ?? '').trim();
+  if (!text) throw new HttpError(400, 'Write a response note for the Advisor and the student.', { errors: { note: 'A response note is required.' } });
+  if (text.length > 1000) throw new HttpError(400, 'The note must be at most 1000 characters.', { errors: { note: 'Too long.' } });
+
+  const now = new Date();
+  const updated = await ExitExamRequest.findOneAndUpdate(
+    { _id: String(id), status: 'PENDING' },
+    {
+      $set: { status, coordinator_note: text, decided_by: by, decided_at: now, is_open: status === 'APPROVED' },
+      $push: { history: { status, at: now, by, note: text } },
+    },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!updated) {
+    const exists = await ExitExamRequest.exists({ _id: String(id) });
+    throw new HttpError(exists ? 409 : 404, exists ? 'This request has already been decided.' : 'Exit-exam request not found.');
+  }
+
+  const verb = status === 'APPROVED' ? 'approved' : 'rejected';
+  const consequence = status === 'APPROVED'
+    ? `${updated.course_code} can be represented by an exit exam in the graduation plan.`
+    : `${updated.course_code} must be placed in a valid term before the graduation plan is submitted.`;
+  await notify(updated.requested_by, `Exit-exam request ${updated.request_number} was ${verb}. ${consequence} Note: ${text}`);
+  await notify(updated.student_id, `Your exit-exam request for ${updated.course_code} was ${verb}. Note: ${text}`);
+  return details(updated._id);
+}
+
 module.exports = {
   REASON_LABEL, STATUS_LABEL, presentRequest, presentWithStudents, usersFor, notify, notifyCoordinators,
-  eligibility, createRequest, listByAdvisor,
+  eligibility, createRequest, listByAdvisor, listAll, details, decide,
 };

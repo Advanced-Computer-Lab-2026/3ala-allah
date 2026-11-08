@@ -122,3 +122,75 @@ test('the Advisor sees the requests they submitted, with the student; the Coordi
   assert.strictEqual(coordView.status, 200);
   assert.strictEqual(coordView.body.requests.length, 1);
 });
+
+// ------------------------------------------------------------------------------------------ Req 109
+const decide = (user, id, body) => post(user, `/${id}/decision`, body);
+const openRequest = async () => (await ExitExamRequest.findOne({ student_id: u.single._id, is_open: true }).lean())._id;
+
+test('Req 109: only the Coordinator lists and decides; the list can be searched and filtered by status', async () => {
+  assert.strictEqual((await get(u.advisor, '/')).status, 403);
+  assert.strictEqual((await get(u.admin, '/')).status, 403);
+  const all = await get(u.coord, '/');
+  assert.strictEqual(all.status, 200);
+  assert.strictEqual(all.body.total, 1);
+  assert.strictEqual(all.body.pending, 1);
+  assert.strictEqual(all.body.requests[0].student.studentId, '51-1001');
+  for (const q of ['51-1001', 'sara', 'CSEN 701', 'EX-']) assert.strictEqual((await get(u.coord, `/?q=${encodeURIComponent(q)}`)).body.total, 1, q);
+  assert.strictEqual((await get(u.coord, '/?q=nobody')).body.total, 0);
+  assert.strictEqual((await get(u.coord, '/?q=(')).status, 200, 'search text is escaped');
+  assert.strictEqual((await get(u.coord, '/?status=APPROVED')).body.total, 0);
+  assert.strictEqual((await get(u.coord, '/?status=pending')).body.total, 1);
+  assert.strictEqual((await get(u.coord, '/?status=MAYBE')).status, 400);
+  assert.strictEqual((await decide(u.advisor, await openRequest(), { decision: 'APPROVE', note: 'ok' })).status, 403);
+});
+
+test('Req 109: a decision needs approve/reject and a response note', async () => {
+  const id = await openRequest();
+  assert.strictEqual((await decide(u.coord, id, { decision: 'MAYBE', note: 'x' })).status, 400);
+  const noNote = await decide(u.coord, id, { decision: 'APPROVE', note: '  ' });
+  assert.strictEqual(noNote.status, 400);
+  assert.ok(noNote.body.errors.note);
+  assert.strictEqual((await decide(u.coord, 'missing-id', { decision: 'APPROVE', note: 'fine' })).status, 404);
+  assert.strictEqual((await ExitExamRequest.findById(id).lean()).status, 'PENDING');
+});
+
+test('Req 109: rejecting closes the request, notifies the Advisor and student, and a new request becomes possible', async () => {
+  const id = await openRequest();
+  const res = await decide(u.coord, id, { decision: 'REJECT', note: 'CSEN 701 is offered in Winter 2027; place it there.' });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.request.status, 'REJECTED');
+  assert.strictEqual(res.body.request.coordinatorNote, 'CSEN 701 is offered in Winter 2027; place it there.');
+  assert.strictEqual(res.body.request.decidedBy.fullName, 'Rania Lotfy');
+  assert.deepStrictEqual(res.body.request.history.map((h) => h.status), ['PENDING', 'REJECTED']);
+  const stored = await ExitExamRequest.findById(id).lean();
+  assert.strictEqual(stored.is_open, false);
+  assert.strictEqual(await Notification.countDocuments({ message: /was rejected/ }), 2);
+
+  assert.strictEqual((await decide(u.coord2, id, { decision: 'APPROVE', note: 'changed my mind' })).status, 409, 'cannot be decided twice');
+  const view = await get(u.advisor, '/student/51-1001');
+  assert.strictEqual(view.body.eligible, true, 'after a rejection the Advisor may ask again');
+});
+
+test('Req 109: approving keeps the request open (the plan may use it); two Coordinators deciding at once -> one wins', async () => {
+  const created = await ask(u.advisor, '51-1001', { reasonType: 'NO_VALID_PLACEMENT', explanation: 'No term left within the credit-hour limit.' });
+  assert.strictEqual(created.status, 201);
+  const id = created.body.request.id;
+  const results = await Promise.all([
+    decide(u.coord, id, { decision: 'APPROVE', note: 'Approved: schedule the exit exam.' }),
+    decide(u.coord2, id, { decision: 'REJECT', note: 'Rejected.' }),
+  ]);
+  assert.deepStrictEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const stored = await ExitExamRequest.findById(id).lean();
+  assert.strictEqual(stored.history.length, 2);
+  if (stored.status === 'APPROVED') {
+    assert.strictEqual(stored.is_open, true);
+    assert.strictEqual((await ask(u.advisor, '51-1001')).status, 409, 'an approved request still blocks a second one');
+  }
+});
+
+test('the requesting Advisor can open their request; another Advisor cannot', async () => {
+  const r = await ExitExamRequest.findOne({ requested_by: u.advisor._id }).lean();
+  assert.strictEqual((await get(u.advisor, `/${r._id}`)).status, 200);
+  assert.strictEqual((await get(u.advisor2, `/${r._id}`)).status, 403);
+  assert.strictEqual((await get(u.coord, `/${r._id}`)).status, 200);
+});
