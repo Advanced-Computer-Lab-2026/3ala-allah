@@ -26,4 +26,19 @@ async function details(req, res) {
   res.json({ plan: await plans.getPlanFor(req.params.id, req.user) });
 }
 
-module.exports = { planning, preview, create, mine, details };
+// PUT /api/graduation-plans/:id   { assignments }   update a draft (Req 104)
+async function update(req, res) {
+  res.json({ plan: await plans.updatePlan({ id: req.params.id, advisorId: req.user._id, assignments: req.body?.assignments }) });
+}
+
+// DELETE /api/graduation-plans/:id   delete a draft (Req 105)
+async function remove(req, res) {
+  res.json(await plans.deletePlan({ id: req.params.id, advisorId: req.user._id }));
+}
+
+// POST /api/graduation-plans/:id/submit   { assignments? }   submit a finished plan (Req 107)
+async function submit(req, res) {
+  res.json({ plan: await plans.submitPlan({ id: req.params.id, advisorId: req.user._id, assignments: req.body?.assignments }) });
+}
+
+module.exports = { planning, preview, create, mine, details, update, remove, submit };

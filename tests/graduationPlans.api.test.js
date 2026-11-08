@@ -129,3 +129,91 @@ test('Req 103: an approved exit exam lets the plan leave the failed course unass
   assert.ok(!res.body.validation.unassigned.includes('CSEN 701'));
   await ExitExamRequest.deleteOne({ _id: exam._id });
 });
+
+// ------------------------------------------------------------------------------------------ Req 104, 105, 107
+const Notification = require('../models/Notification');
+const put = (user, path, body) => request(app).put(BASE + path).set(auth(user)).send(body);
+const del = (user, path) => request(app).delete(BASE + path).set(auth(user));
+const cleanPlanId = async () => (await GraduationPlan.findOne({ student_id: u.clean._id, advisor_id: u.advisor._id }).lean())._id;
+
+test('Req 104: the creating Advisor updates their draft; nobody else can', async () => {
+  const id = await cleanPlanId();
+  const res = await put(u.advisor, `/${id}`, { assignments: { 'CSEN 801': T.SPRING, 'CSEN 802': T.SPRING } });
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(res.body.plan.assignments, { 'CSEN 801': T.SPRING, 'CSEN 802': T.SPRING });
+  assert.deepStrictEqual(res.body.plan.history.map((h) => h.action), ['CREATED', 'UPDATED']);
+  assert.strictEqual((await put(u.advisor2, `/${id}`, { assignments: {} })).status, 404);
+  assert.strictEqual((await put(u.coord, `/${id}`, { assignments: {} })).status, 403);
+  assert.strictEqual((await put(u.advisor, `/${id}`, { assignments: { 'MATH 101': T.SPRING } })).status, 400);
+  assert.strictEqual((await put(u.advisor, '/no-such-plan', { assignments: {} })).status, 404);
+});
+
+test('Req 107: an unfinished or invalid plan cannot be submitted', async () => {
+  const id = await cleanPlanId();
+  const unfinished = await post(u.advisor, `/${id}/submit`, {});
+  assert.strictEqual(unfinished.status, 422);
+  assert.match(unfinished.body.message, /CSEN 901 is not assigned/);
+  assert.deepStrictEqual(unfinished.body.validation.unassigned, ['CSEN 901']);
+
+  const wrongSeason = await post(u.advisor, `/${id}/submit`, { assignments: { ...CLEAN_COMPLETE(), 'CSEN 901': T.WINTER } });
+  assert.strictEqual(wrongSeason.status, 422);
+  assert.strictEqual((await GraduationPlan.findById(id).lean()).status, 'DRAFT');
+});
+
+test('Req 107: a finished plan is submitted, becomes read-only and the Coordinators are notified', async () => {
+  const id = await cleanPlanId();
+  const res = await post(u.advisor, `/${id}/submit`, { assignments: CLEAN_COMPLETE() });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.plan.status, 'SUBMITTED');
+  assert.ok(res.body.plan.submittedAt);
+  assert.deepStrictEqual(res.body.plan.assignments, CLEAN_COMPLETE(), 'the latest changes were saved with the submission');
+  const stored = await GraduationPlan.findById(id).lean();
+  assert.strictEqual(stored.is_locked, true);
+  assert.strictEqual(await Notification.countDocuments({ message: /graduation plan for Karim Clean \(51-1003\) was submitted/ }), 2);
+
+  // Req 104 / 105: a submitted plan cannot be updated, deleted or submitted again.
+  const upd = await put(u.advisor, `/${id}`, { assignments: {} });
+  assert.strictEqual(upd.status, 409);
+  assert.match(upd.body.message, /cannot be updated/);
+  const rm = await del(u.advisor, `/${id}`);
+  assert.strictEqual(rm.status, 409);
+  assert.match(rm.body.message, /cannot be deleted/);
+  assert.strictEqual((await post(u.advisor, `/${id}/submit`, {})).status, 409);
+});
+
+test('Req 107: only one plan per student can be submitted at a time', async () => {
+  const draft = await post(u.advisor2, '/student/51-1003', { assignments: CLEAN_COMPLETE() });
+  assert.strictEqual(draft.status, 201);
+  const ctx = await get(u.advisor2, '/student/51-1003');
+  assert.strictEqual(ctx.body.otherPlan.status, 'SUBMITTED');
+  assert.strictEqual(ctx.body.otherPlan.advisorName, 'Amr Hassan');
+  const res = await post(u.advisor2, `/${draft.body.plan.id}/submit`, {});
+  assert.strictEqual(res.status, 409);
+  assert.match(res.body.message, /already submitted or accepted/);
+});
+
+test('Req 105: the creating Advisor deletes their draft', async () => {
+  const draft = await GraduationPlan.findOne({ advisor_id: u.advisor2._id, student_id: u.clean._id }).lean();
+  assert.strictEqual((await del(u.advisor, `/${draft._id}`)).status, 404, 'another Advisor\'s draft');
+  const res = await del(u.advisor2, `/${draft._id}`);
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(await GraduationPlan.countDocuments({ _id: draft._id }), 0);
+  assert.strictEqual((await del(u.advisor2, `/${draft._id}`)).status, 404);
+});
+
+test('Req 107: with an approved exit exam the failed course may stay unassigned; a pending one blocks submission', async () => {
+  // Sara Single (51-1001) has exactly one failed course, CSEN 701.
+  const exam = await ExitExamRequest.create({ request_number: 'EX-TEST-2', student_id: u.single._id, course_code: 'CSEN 701',
+    reason_type: 'NOT_OFFERED', explanation: 'Not offered before graduation.', requested_by: u.advisor._id, status: 'PENDING' });
+  const draft = await post(u.advisor, '/student/51-1001', { assignments: {} });
+  const id = draft.body.plan.id;
+  const pending = await post(u.advisor, `/${id}/submit`, {});
+  assert.strictEqual(pending.status, 422);
+  assert.ok(pending.body.validation.unassigned.includes('CSEN 701'));
+  assert.match(pending.body.validation.issues.find((i) => i.courseCode === 'CSEN 701').message, /still pending/);
+
+  await ExitExamRequest.updateOne({ _id: exam._id }, { status: 'APPROVED' });
+  const approved = await post(u.advisor, `/student/51-1001/preview`, { assignments: {} });
+  assert.ok(!approved.body.validation.unassigned.includes('CSEN 701'), 'the approved exam replaces CSEN 701');
+  assert.strictEqual(approved.body.validation.exitExamCourse, 'CSEN 701');
+});

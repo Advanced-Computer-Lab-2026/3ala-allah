@@ -222,7 +222,88 @@ function canSee(plan, user) {
   return user.role === 'ADVISOR' && plan.advisor_id === user._id;
 }
 
+// ------------------------------------------------------------------------------ Req 104, 105, 107 (Advisor)
+
+/** The Advisor's own plan, or 404 (other Advisors' plans are private, so they do not "exist" for this Advisor). */
+async function ownPlan(id, advisorId) {
+  const plan = await GraduationPlan.findOne({ _id: String(id), advisor_id: advisorId }).lean();
+  if (!plan) throw new HttpError(404, 'Graduation plan not found.');
+  return plan;
+}
+
+const notDraft = (plan, verb) => new HttpError(409, plan.status === 'ACCEPTED'
+  ? `This plan was accepted by the Coordinator and cannot be ${verb}.`
+  : `This plan has been submitted and cannot be ${verb} while it waits for the Coordinator's decision.`);
+
+/** Req 104: change the course assignments of a draft. A submitted (or accepted) plan cannot be updated. */
+async function updatePlan({ id, advisorId, assignments }) {
+  const plan = await ownPlan(id, advisorId);
+  if (plan.status !== 'DRAFT') throw notDraft(plan, 'updated');
+  const profile = await StudentProfile.findById(plan.student_id).lean();
+  const terms = storedTerms(plan);
+  const evaluated = await evaluate({ profile, terms, rawAssignments: assignments });
+  // Conditional on DRAFT: a submission that happened a moment ago wins and this update is refused.
+  const updated = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, advisor_id: advisorId, status: 'DRAFT' },
+    { $set: { terms: toTermsDoc(terms, evaluated.assignments) }, $push: { history: { action: 'UPDATED', by: advisorId } } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!updated) throw notDraft(await ownPlan(id, advisorId), 'updated');
+  return presentPlan(updated);
+}
+
+/** Req 105: delete a draft. A submitted (or accepted) plan cannot be deleted. */
+async function deletePlan({ id, advisorId }) {
+  const plan = await ownPlan(id, advisorId);
+  if (plan.status !== 'DRAFT') throw notDraft(plan, 'deleted');
+  const { deletedCount } = await GraduationPlan.deleteOne({ _id: plan._id, advisor_id: advisorId, status: 'DRAFT' });
+  if (!deletedCount) throw notDraft(await ownPlan(id, advisorId), 'deleted');
+  return { deleted: true, id: plan._id };
+}
+
+/**
+ * Req 107: submit a finished plan. Allowed only when every remaining course is assigned to the next Winter, Spring or
+ * Summer term (or the only unassigned failed course has an APPROVED exit exam) and no rule is broken. `assignments`
+ * (optional) saves the latest changes in the same step. The plan becomes read-only (SUBMITTED, is_locked) and the
+ * Coordinators are notified. Only one plan per student can be submitted or accepted at a time.
+ */
+async function submitPlan({ id, advisorId, assignments }) {
+  const plan = await ownPlan(id, advisorId);
+  if (plan.status !== 'DRAFT') throw notDraft(plan, 'submitted again');
+  const profile = await StudentProfile.findById(plan.student_id).lean();
+  const terms = storedTerms(plan);
+  const evaluated = await evaluate({ profile, terms, rawAssignments: assignments ?? toAssignments(plan) });
+  if (!evaluated.validation.canSubmit) {
+    const first = evaluated.validation.issues[0];
+    throw new HttpError(422, `The plan cannot be submitted yet: ${first.message}`, { validation: evaluated.validation });
+  }
+  const now = new Date();
+  let updated;
+  try {
+    updated = await GraduationPlan.findOneAndUpdate(
+      { _id: plan._id, advisor_id: advisorId, status: 'DRAFT' },
+      {
+        $set: {
+          status: 'SUBMITTED', is_locked: true, submitted_at: now, terms: toTermsDoc(terms, evaluated.assignments),
+          exit_exam_request_id: evaluated.validation.exitExamCourse ? evaluated.exam._id : null,
+        },
+        $push: { history: { action: 'SUBMITTED', by: advisorId, at: now } },
+      },
+      { returnDocument: 'after' },
+    ).lean();
+  } catch (error) {
+    if (error.code === 11000) throw new HttpError(409, 'Another graduation plan for this student is already submitted or accepted.');
+    throw error;
+  }
+  if (!updated) throw notDraft(await ownPlan(id, advisorId), 'submitted again');
+
+  const student = await studentSummary(profile);
+  const { notifyCoordinators } = require('./exitExams');
+  await notifyCoordinators(`A graduation plan for ${student.fullName} (${student.studentId}) was submitted and needs your decision.`);
+  return presentPlan(updated);
+}
+
 module.exports = {
   STATUS_LABEL, newPlanTerms, storedTerms, termContext, evaluate, toAssignments, toTermsDoc, presentPlan, studentSummary,
-  planningContext, preview, createPlan, listMine, getPlanFor, canSee,
+  planningContext, preview, createPlan, listMine, getPlanFor, canSee, updatePlan, deletePlan, submitPlan,
 };

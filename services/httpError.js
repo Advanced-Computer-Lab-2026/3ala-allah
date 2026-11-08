@@ -10,8 +10,8 @@ class HttpError extends Error {
 // eslint-disable-next-line no-unused-vars
 function handleErrors(err, req, res, next) {
   if (err.status && (err.status < 500 || err instanceof HttpError)) {
-    const { status, message, errors } = err;
-    return res.status(status).json({ message, ...(errors ? { errors } : {}) });
+    const { status, message, errors, validation } = err;
+    return res.status(status).json({ message, ...(errors ? { errors } : {}), ...(validation ? { validation } : {}) });
   }
   if (err.code === 11000) return res.status(409).json({ message: 'This record already exists' });
   console.error(err);
