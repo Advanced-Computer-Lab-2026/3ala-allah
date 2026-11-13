@@ -13,9 +13,9 @@ function advisorEmailContent({ full_name, action }) {
   };
 }
 
-function createAdvisorMailer(env = process.env) {
+function createSmtpMailer(env = process.env) {
   let transport;
-  return async ({ email, full_name, action }) => {
+  return async ({ email, subject, text }) => {
     if (!env.SMTP_HOST || !env.SMTP_FROM || !env.SMTP_USER || !env.SMTP_PASS) {
       throw new Error('SMTP is not configured');
     }
@@ -25,8 +25,13 @@ function createAdvisorMailer(env = process.env) {
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
       connectionTimeout: 10000, socketTimeout: 15000,
     });
-    await transport.sendMail({ from: env.SMTP_FROM, to: email, ...advisorEmailContent({ full_name, action }) });
+    await transport.sendMail({ from: env.SMTP_FROM, to: email, subject, text });
   };
 }
 
-module.exports = { createAdvisorMailer, advisorEmailContent };
+function createAdvisorMailer(env = process.env) {
+  const send = createSmtpMailer(env);
+  return ({ email, full_name, action }) => send({ email, ...advisorEmailContent({ full_name, action }) });
+}
+
+module.exports = { createAdvisorMailer, advisorEmailContent, createSmtpMailer };
