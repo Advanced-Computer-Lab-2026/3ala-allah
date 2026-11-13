@@ -140,4 +140,4 @@ async function listEligibleGroups(studentId) {
   };
 }
 
-module.exports = { loadSchedule, loadAdvisingSchedule, listEligibleGroups, findAssignment };
+module.exports = { loadSchedule, loadAdvisingSchedule, listEligibleGroups, findAssignment, buildSchedule };
