@@ -7,20 +7,55 @@
 // Req 45: filtered by request status, Advisor, course and submission date (?status=&advisorId=&course=&from=&to=).
 //   Advisor      -> requests of the advising students currently assigned to them
 //   Coordinator  -> every advising student's requests
+//
+// The requests are the ones Advising Students submit (Req 40-42): `ScheduleRequest` documents with
+// kind 'SLOT_CHANGE' (models/ScheduleRequest.js). This service reads them through normalize(), and a decision
+// writes back the fields the student's page shows: status, response and replacement_slot.
 // Who a student's Advisor is comes from student_profiles.assigned_advisor_id at read time, so a reassigned
 // student's requests move to the new Advisor's list at once.
-const SlotChangeRequest = require('../models/SlotChangeRequest');
-const { SLOT_CHANGE_STATUSES } = require('../models/SlotChangeRequest');
+const ScheduleRequest = require('../models/ScheduleRequest');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
 const AcademicTerm = require('../models/AcademicTerm');
 const AdvisingSchedule = require('../models/AdvisingSchedule');
 const CourseOffering = require('../models/CourseOffering');
-const { remainingOf, groupsOverlap, byWeek } = require('./offeringRules');
+const { remainingOf, groupsOverlap, byWeek, TYPE_LABEL, slotLabel } = require('./offeringRules');
 const { withSchedulingTransaction } = require('./schedulingTransaction');
 const { recordWorkflowAction } = require('./workflowStatus');
 const { createNotification } = require('./inAppNotifications');
 const { HttpError } = require('./httpError');
+
+const KIND = 'SLOT_CHANGE';
+const SLOT_CHANGE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN']; // Req 41
+// The stored spelling of each status (the student's page shows it as it is).
+const STORED_STATUS = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
+
+/** One stored slot-change request in the shape the rest of this file works with. */
+function normalize(d) {
+  if (!d) return null;
+  const status = String(d.status ?? '').toUpperCase();
+  return {
+    _id: d._id,
+    request_number: `SC-${String(d._id).slice(0, 8).toUpperCase()}`, // short reference shown to staff
+    student_id: d.student_id,
+    term_id: d.term_id ?? null,
+    offering_id: d.offering_id ?? d.current_slot?.offering_id ?? null,
+    course_code: d.course_code ?? d.current_slot?.course_code ?? '',
+    course_name: d.current_slot?.course_name ?? null,
+    component_type: d.component_type ?? d.current_slot?.type ?? null,
+    current_slot_id: d.current_slot?.slot_id ?? null,
+    current_slot: d.current_slot ?? null,
+    preference_note: d.preference ?? '',
+    status,
+    response_note: d.response ?? null,
+    replacement_slot: d.replacement_slot ?? null,
+    decided_by: d.decided_by ?? null,
+    decided_at: d.decided_at ?? null,
+    withdrawn_at: status === 'WITHDRAWN' ? d.updated_at ?? null : null,
+    created_at: d.created_at,
+    updated_at: d.updated_at ?? null,
+  };
+}
 
 const STATUS_LABEL = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
 const COMPONENT_LABEL = { LECTURE: 'Lecture', TUTORIAL: 'Tutorial', LAB: 'Lab' };
@@ -91,7 +126,7 @@ async function listForStaff(viewer, query = {}) {
     .select('guc_student_id major current_semester assigned_advisor_id').lean();
   const profiles = new Map(profileRows.map((p) => [p._id, p]));
 
-  let rows = await SlotChangeRequest.find({ student_id: { $in: [...profiles.keys()] } }).sort({ created_at: -1 }).lean();
+  let rows = (await ScheduleRequest.find({ kind: KIND, student_id: { $in: [...profiles.keys()] } }).sort({ created_at: -1 }).lean()).map(normalize);
   const advisorOf = (r) => profiles.get(r.student_id)?.assigned_advisor_id ?? null;
 
   // What the filter menus offer: taken from everything the viewer may see, before any filter.
@@ -159,7 +194,7 @@ async function listForStaff(viewer, query = {}) {
 
 /** The request and its student, or 404 / 403 when the viewer may not open it. */
 async function loadVisible(viewer, id) {
-  const r = await SlotChangeRequest.findById(String(id)).lean();
+  const r = normalize(await ScheduleRequest.findOne({ _id: String(id), kind: KIND }).lean());
   const profile = r && await StudentProfile.findById(r.student_id)
     .select('guc_student_id student_type major current_semester academic_standing assigned_advisor_id workflow_status').lean();
   if (!r || !profile || profile.student_type !== 'ADVISING') throw new HttpError(404, 'Slot-change request not found.');
@@ -199,10 +234,8 @@ async function details(viewer, id) {
   };
 }
 
-/** The student's schedule for the request: the one it was made on, else that term's, else the newest. */
+/** The student's schedule for the request: that term's, else the newest. */
 async function scheduleFor(r) {
-  const byId = r.schedule_id ? await AdvisingSchedule.findById(r.schedule_id).lean() : null;
-  if (byId) return byId;
   const rows = await AdvisingSchedule.find({ student_id: r.student_id }).sort({ created_at: -1 }).lean();
   return rows.find((s) => s.term_id === r.term_id) ?? rows[0] ?? null;
 }
@@ -300,7 +333,7 @@ async function decide(viewer, id, body = {}) {
     const { r, profile } = await loadVisible(viewer, id);
     if (r.status !== 'PENDING') throw new HttpError(409, `This request was already ${(STATUS_LABEL[r.status] ?? r.status).toLowerCase()}.`);
     const now = new Date();
-    const decision = { status, response_note: note || null, decided_by: viewer._id, decided_at: now };
+    const decision = { status: STORED_STATUS[status], response: note, decided_by: viewer._id, decided_at: now };
     let replacement = null;
 
     if (status === 'APPROVED') {
@@ -334,15 +367,19 @@ async function decide(viewer, id, body = {}) {
         { arrayFilters: [{ 'e.offering_id': r.offering_id }, { s: r.current_slot_id }] },
       );
       if (!moved.modifiedCount) throw new HttpError(409, 'The student\'s schedule changed while you were deciding. Open the request again.');
-      decision.replacement_slot_id = replacement.slotId;
-      decision.replacement_slot = { group_number: replacement.groupNumber, day: replacement.day, start_time: replacement.startTime, end_time: replacement.endTime, room: replacement.room };
+      // The same slot view the student's schedule page uses, so their request list can show it.
+      const g = { type: r.component_type, group_number: replacement.groupNumber, day: replacement.day, start_time: replacement.startTime, end_time: replacement.endTime };
+      decision.replacement_slot = {
+        slot_id: replacement.slotId, offering_id: r.offering_id, course_code: r.course_code, course_name: r.course_name,
+        type: r.component_type, type_label: TYPE_LABEL[r.component_type] ?? r.component_type, ...g, room: replacement.room, label: slotLabel(g),
+      };
     }
 
-    const updated = await SlotChangeRequest.findOneAndUpdate({ _id: r._id, status: 'PENDING' }, { $set: decision }, { returnDocument: 'after' }).lean();
+    const updated = normalize(await ScheduleRequest.findOneAndUpdate({ _id: r._id, kind: KIND, status: STORED_STATUS.PENDING }, { $set: decision }, { returnDocument: 'after' }).lean());
     if (!updated) throw new HttpError(409, 'This request was already decided or withdrawn.');
 
     // Nothing left to handle: the student is no longer waiting on a change request.
-    const stillPending = await SlotChangeRequest.countDocuments({ student_id: r.student_id, status: 'PENDING' });
+    const stillPending = await ScheduleRequest.countDocuments({ student_id: r.student_id, kind: KIND, status: STORED_STATUS.PENDING });
     if (!stillPending) {
       await StudentProfile.updateOne({ _id: r.student_id }, { $pull: { pending_request_types: 'SLOT_CHANGE' } });
       if (profile.workflow_status === 'Change Request Pending') {
@@ -362,4 +399,4 @@ async function decide(viewer, id, body = {}) {
   return { request: await details(viewer, r._id), pendingForStudent: outcome.stillPending };
 }
 
-module.exports = { STATUS_LABEL, COMPONENT_LABEL, presentRequest, listForStaff, details, compare, decide };
+module.exports = { SLOT_CHANGE_STATUSES, STATUS_LABEL, COMPONENT_LABEL, normalize, presentRequest, listForStaff, details, compare, decide };

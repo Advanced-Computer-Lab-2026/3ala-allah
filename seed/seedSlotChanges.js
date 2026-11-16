@@ -2,7 +2,8 @@
 // Needs the students and their advising schedules first:
 //   npm run seed:all      then      npm run seed:offerings      then      npm run seed:slot-changes
 // Safe to run again: every slot-change request is replaced (seedStudents.js and seedOfferings.js re-create
-// students and slots with new ids, so old requests would point at nothing).
+// students and slots with new ids, so old requests would point at nothing). Swap requests are not touched.
+// The rows are `ScheduleRequest` documents with kind 'SLOT_CHANGE', the same ones students submit (Req 40).
 //
 // Resulting lists: Dr. Salma Fathy sees Hana's and Ali's requests, Dr. Karim Nabil sees Malak's and Ziad's,
 // the Coordinator sees all of them.
@@ -11,7 +12,8 @@ const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const AdvisingSchedule = require('../models/AdvisingSchedule');
 const CourseOffering = require('../models/CourseOffering');
-const SlotChangeRequest = require('../models/SlotChangeRequest');
+const ScheduleRequest = require('../models/ScheduleRequest');
+const { TYPE_LABEL, slotLabel } = require('../services/offeringRules');
 
 // [GUC student ID, component, status, days ago, preference note, response note]
 const DEMO = [
@@ -24,7 +26,13 @@ const DEMO = [
 ];
 
 const DAY = 24 * 60 * 60 * 1000;
-const snapshot = (g) => ({ group_number: g.group_number, day: g.day, start_time: g.start_time, end_time: g.end_time, room: g.room });
+const STORED = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
+// The slot view the student's schedule page uses.
+const snapshot = (g, entry) => ({
+  slot_id: g._id, offering_id: entry.offering_id, course_code: entry.course_code, course_name: entry.course_name,
+  type: g.type, type_label: TYPE_LABEL[g.type] ?? g.type, group_number: g.group_number,
+  day: g.day, start_time: g.start_time, end_time: g.end_time, room: g.room, label: slotLabel(g),
+});
 
 /** The student's first course that has a slot of this type, and another slot of the same type if there is one. */
 function pick(schedule, offerings, type, used) {
@@ -41,10 +49,9 @@ function pick(schedule, offerings, type, used) {
 
 async function run() {
   await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/guc_schedule');
-  await SlotChangeRequest.init();
-  await SlotChangeRequest.deleteMany({});
+  await ScheduleRequest.init();
+  await ScheduleRequest.deleteMany({ kind: 'SLOT_CHANGE' });
 
-  const year = new Date().getFullYear();
   const usedByStudent = new Map();
   const skipped = [];
   let created = 0;
@@ -63,18 +70,17 @@ async function run() {
     const current = approved ? other : mine;
     const submitted = new Date(Date.now() - daysAgo * DAY);
     const decided = ['APPROVED', 'REJECTED'].includes(status) ? new Date(submitted.getTime() + DAY) : null;
-    await SlotChangeRequest.collection.insertOne({
-      _id: require('node:crypto').randomUUID(),
-      request_number: `SC-${year}-DEMO${String(i + 1).padStart(2, '0')}`,
-      student_id: profile._id, term_id: schedule.term_id, schedule_id: schedule._id,
-      offering_id: entry.offering_id, course_code: entry.course_code, course_name: entry.course_name,
-      component_type: type, current_slot_id: current._id, current_slot: snapshot(current),
-      preference_note: note, status: approved || status !== 'APPROVED' ? status : 'PENDING',
-      response_note: response,
-      replacement_slot_id: approved ? mine._id : null, replacement_slot: approved ? snapshot(mine) : null,
-      decided_by: decided ? profile.assigned_advisor_id ?? null : null, decided_at: decided,
-      withdrawn_at: status === 'WITHDRAWN' ? new Date(submitted.getTime() + DAY) : null,
-      created_at: submitted, updated_at: decided ?? submitted,
+    // Raw insert so each demo request keeps its own submission date.
+    await ScheduleRequest.collection.insertOne({
+      _id: `demo${String(i + 1).padStart(4, '0')}-${require('node:crypto').randomUUID().slice(9)}`, // shown to staff as SC-DEMO0001 ...
+      kind: 'SLOT_CHANGE', student_id: profile._id, term_id: schedule.term_id,
+      status: STORED[approved || status !== 'APPROVED' ? status : 'PENDING'],
+      offering_id: entry.offering_id, course_code: entry.course_code, component_type: type,
+      current_slot: snapshot(current, entry), preference: note,
+      ...(response ? { response } : {}),
+      ...(approved ? { replacement_slot: snapshot(mine, entry) } : {}),
+      ...(decided ? { decided_by: profile.assigned_advisor_id ?? null, decided_at: decided } : {}),
+      created_at: submitted, updated_at: decided ?? (status === 'WITHDRAWN' ? new Date(submitted.getTime() + DAY) : submitted),
     });
     created += 1;
   }

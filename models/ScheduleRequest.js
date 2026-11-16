@@ -19,6 +19,9 @@ const schema = new mongoose.Schema({
   preference: String,
   response: String,
   replacement_slot: mongoose.Schema.Types.Mixed,
+  // Req 48: who approved or rejected a slot-change request, and when.
+  decided_by: String,
+  decided_at: Date,
 }, { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } });
 
 schema.index({ student_id: 1, kind: 1 }, { unique: true, partialFilterExpression: { status: 'Open' } });

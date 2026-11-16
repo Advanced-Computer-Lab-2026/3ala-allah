@@ -9,6 +9,7 @@ const { buildSchedule, findAssignment, listEligibleGroups } = require('../servic
 const { scheduleOf } = require('./scheduleController');
 const { termStatus } = require('../services/termRules');
 const { recordWorkflowAction } = require('../services/workflowStatus');
+const { notifyAdvisorOfSlotChange } = require('../services/advisorNotifications');
 
 const courseSet = template => JSON.stringify([...new Set(template.entries.map(entry => entry.course_code))].sort());
 
@@ -168,6 +169,8 @@ async function submitSlotChange(req, res) {
   });
   await StudentProfile.updateOne({ _id: id }, { $addToSet: { pending_request_types: 'SLOT_CHANGE' } });
   await recordWorkflowAction(id, 'CHANGE_REQUESTED', id);
+  // Req 119: the student's Advisor is told in-app.
+  await notifyAdvisorOfSlotChange({ studentId: id, event: 'SUBMITTED', courseCode: request.course_code, componentType: request.component_type });
   res.status(201).json(slotView(request));
 }
 
@@ -189,6 +192,8 @@ async function withdrawSlotChange(req, res) {
   if (!pending && profile?.workflow_status === 'Change Request Pending') {
     await recordWorkflowAction(id, 'SENT_FOR_STUDENT_REVIEW', id);
   }
+  // Req 119: the student's Advisor is told in-app.
+  await notifyAdvisorOfSlotChange({ studentId: id, event: 'WITHDRAWN', courseCode: request.course_code, componentType: request.component_type });
   res.json(slotView(request));
 }
 

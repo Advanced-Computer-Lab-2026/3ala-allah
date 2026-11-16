@@ -17,7 +17,7 @@ const AdvisingSchedule = require('../models/AdvisingSchedule');
 const CourseOffering = require('../models/CourseOffering');
 const Notification = require('../models/Notification');
 const StudentProfile = require('../models/StudentProfile');
-const SlotChangeRequest = require('../models/SlotChangeRequest');
+const ScheduleRequest = require('../models/ScheduleRequest');
 const { createSessions } = require('./helpers/session');
 
 const secret = 'slot-change-test-secret-32-characters-min';
@@ -28,7 +28,8 @@ const u = {};
 let mongo;
 
 const get = (user, path = '') => request(app).get(BASE + path).set(user ? auth(user) : {});
-const numbers = (res) => res.body.requests.map((r) => r.requestNumber);
+// Short names for the listed requests: id req-A1 is written SC-2026-A1 in the expectations below.
+const numbers = (res) => res.body.requests.map((r) => r.id.replace('req-', 'SC-2026-'));
 
 async function make(key, name, role, profile) {
   const user = await User.create({ full_name: name, guc_email: `${key}@${role === 'STUDENT' ? 'student.' : ''}guc.edu.eg`, password_hash: 'x', role });
@@ -38,10 +39,14 @@ async function make(key, name, role, profile) {
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-const slot = (group_number, day) => ({ group_number, day, start_time: '08:15', end_time: '09:45', room: 'C6.01' });
+// The rows are what a student's submission stores (Req 40): a ScheduleRequest of kind SLOT_CHANGE whose
+// current_slot is the schedule page's slot view.
+const slot = (group_number, day, slot_id = 'slot-1', course = ['CSEN 301', 'Data Structures']) =>
+  ({ slot_id, offering_id: 'off-1', course_code: course[0], course_name: course[1], type: 'TUTORIAL', type_label: 'Tutorial', group_number, day, start_time: '08:15', end_time: '09:45', room: 'C6.01' });
+const STORED = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
 const row = (n, student, status, daysAgo, extra = {}) => ({
-  _id: `req-${n}`, request_number: `SC-2026-${n}`, student_id: student._id, offering_id: 'off-1', course_code: 'CSEN 301', course_name: 'Data Structures',
-  component_type: 'TUTORIAL', current_slot_id: 'slot-1', current_slot: slot('T1', 'SUNDAY'), preference_note: '', status,
+  _id: `req-${n}`, kind: 'SLOT_CHANGE', student_id: student._id, term_id: 'term-1', offering_id: 'off-1', course_code: 'CSEN 301',
+  component_type: 'TUTORIAL', current_slot: slot('T1', 'SUNDAY'), preference: '', status: STORED[status],
   created_at: new Date(Date.now() - daysAgo * DAY), updated_at: new Date(), ...extra,
 });
 
@@ -80,13 +85,13 @@ test.before(async () => {
     { _id: 'e2', offering_id: 'off-2', course_code: 'MATH 301', course_name: 'Mathematics III', slot_ids: ['m-1'] },
   ] });
   // Raw inserts so each request keeps its own submission date.
-  await SlotChangeRequest.collection.insertMany([
-    row('A1', u.ali, 'APPROVED', 1, { term_id: 'term-1', replacement_slot_id: 'slot-2', replacement_slot: slot('T2', 'MONDAY'), response_note: 'Moved to T2.', decided_by: u.advisorA._id, decided_at: new Date() }),
-    row('A2', u.ali, 'PENDING', 5, { preference_note: 'Sunday or Monday please.' }),
+  await ScheduleRequest.collection.insertMany([
+    row('A1', u.ali, 'APPROVED', 1, { replacement_slot: slot('T2', 'MONDAY', 'slot-2'), response: 'Moved to T2.', decided_by: u.advisorA._id, decided_at: new Date() }),
+    row('A2', u.ali, 'PENDING', 5, { preference: 'Sunday or Monday please.' }),
     row('A3', u.ali, 'PENDING', 2),
     row('H1', u.hana, 'WITHDRAWN', 3),
     row('H2', u.hana, 'REJECTED', 4),
-    row('O1', u.omar, 'PENDING', 6, { course_code: 'MATH 301', course_name: 'Mathematics III' }),
+    row('O1', u.omar, 'PENDING', 6, { course_code: 'MATH 301', current_slot: slot('T1', 'SUNDAY', 'slot-1', ['MATH 301', 'Mathematics III']) }),
     row('N1', u.normal, 'PENDING', 0), // not an advising student: never listed
   ]);
 });
@@ -119,7 +124,7 @@ test('Req 43: a Coordinator sees every advising student\'s requests, and no norm
   assert.strictEqual(res.body.scope, 'ALL_ADVISING_STUDENTS');
   assert.deepStrictEqual(numbers(res), ['SC-2026-A3', 'SC-2026-A2', 'SC-2026-O1', 'SC-2026-A1', 'SC-2026-H1', 'SC-2026-H2']);
   assert.deepStrictEqual(res.body.counts, { PENDING: 3, APPROVED: 1, REJECTED: 1, WITHDRAWN: 1 });
-  assert.strictEqual(res.body.requests.find((r) => r.requestNumber === 'SC-2026-O1').advisor, null, 'a student without an Advisor is still listed');
+  assert.strictEqual(res.body.requests.find((r) => r.id === 'req-O1').advisor, null, 'a student without an Advisor is still listed');
 });
 
 test('Req 43: each row carries the student, Advisor, course, component, current slot, note and status', async () => {
@@ -246,7 +251,7 @@ test('Req 46: a request picked from search or filter results opens with its full
   const res = await get(u.coord, `/${picked.id}`);
   assert.strictEqual(res.status, 200);
   const r = res.body.request;
-  assert.strictEqual(r.requestNumber, 'SC-2026-A1');
+  assert.strictEqual(r.requestNumber, 'SC-REQ-A1', 'a short reference made from the id');
   assert.strictEqual(r.statusLabel, 'Approved');
   assert.deepStrictEqual(r.student, { id: u.ali._id, studentId: '53-1004', fullName: 'Ali Tarek', major: 'CS', currentSemester: 3,
     email: 'ali@student.guc.edu.eg', academicStanding: 'Good Academic Standing', workflowStatus: null });
@@ -264,7 +269,7 @@ test('Req 46: a request picked from search or filter results opens with its full
   assert.strictEqual(pending.preferenceNote, 'Sunday or Monday please.');
   assert.strictEqual(pending.decidedBy, null);
   assert.strictEqual(pending.replacementSlot, null);
-  assert.strictEqual(pending.term, null);
+  assert.strictEqual(pending.term.name, 'Winter 2026/2027');
 });
 
 test('Req 46: only requests the viewer may list can be opened', async () => {
@@ -336,9 +341,9 @@ test('Req 47: the comparison follows the same access rules as the request', asyn
   assert.strictEqual((await get(u.advisorB, '/req-A2/alternatives')).status, 403);
   assert.strictEqual((await get(u.coord, '/no-such-request/alternatives')).status, 404);
   assert.strictEqual((await get(u.coord, '/req-O1/alternatives')).status, 200);
-  await SlotChangeRequest.collection.updateOne({ _id: 'req-O1' }, { $set: { offering_id: 'gone' } });
+  await ScheduleRequest.collection.updateOne({ _id: 'req-O1' }, { $set: { offering_id: 'gone' } });
   assert.strictEqual((await get(u.coord, '/req-O1/alternatives')).status, 404, 'the offering was deleted');
-  await SlotChangeRequest.collection.updateOne({ _id: 'req-O1' }, { $set: { offering_id: 'off-1' } });
+  await ScheduleRequest.collection.updateOne({ _id: 'req-O1' }, { $set: { offering_id: 'off-1' } });
 });
 
 test('Req 43: a reassigned student\'s requests move to the new Advisor', async () => {
@@ -364,7 +369,7 @@ test('Req 48: the decision is validated and follows the request\'s access rules'
   assert.strictEqual((await decide(u.advisorA, 'req-A2', { decision: 'APPROVE' })).status, 400, 'approval needs the replacement slot');
   assert.strictEqual((await decide(u.advisorA, 'req-A2', { decision: 'REJECT', note: 'x'.repeat(1001) })).status, 400);
   assert.strictEqual((await decide(u.coord, 'req-H1', { decision: 'REJECT' })).status, 409, 'a withdrawn request cannot be decided');
-  assert.strictEqual((await SlotChangeRequest.findById('req-A2').lean()).status, 'PENDING');
+  assert.strictEqual((await ScheduleRequest.findById('req-A2').lean()).status, 'Pending');
 });
 
 test('Req 48: approval is refused, and nothing changes, when the replacement fails revalidation', async () => {
@@ -389,7 +394,7 @@ test('Req 48: approval is refused, and nothing changes, when the replacement fai
   assert.strictEqual((await approve('slot-4', u.coord, 'req-O1')).status, 409, 'the student has no stored schedule');
 
   assert.deepStrictEqual({ seats: await seatsOf('off-1'), slots: await slotsOf('sched-ali', 'off-1') }, before);
-  assert.strictEqual((await SlotChangeRequest.findById('req-A2').lean()).status, 'PENDING');
+  assert.strictEqual((await ScheduleRequest.findById('req-A2').lean()).status, 'Pending');
 });
 
 test('Req 48: reject with a response note; the schedule and seats stay as they are', async () => {
@@ -408,7 +413,7 @@ test('Req 48: reject with a response note; the schedule and seats stay as they a
   const profile = await StudentProfile.findById(u.ali._id).lean();
   assert.strictEqual(profile.workflow_status, 'Change Request Pending', 'another request is still pending');
   assert.deepStrictEqual(profile.pending_request_types, ['SLOT_CHANGE']);
-  assert.match((await Notification.findOne({ user_id: u.ali._id }).sort({ created_at: -1 }).lean()).message, /SC-2026-A3 .* was rejected\. Note: The other groups clash/);
+  assert.match((await Notification.findOne({ user_id: u.ali._id }).sort({ created_at: -1 }).lean()).message, /SC-REQ-A3 .* was rejected\. Note: The other groups clash/);
   assert.strictEqual((await decide(u.advisorA, 'req-A3', { decision: 'REJECT' })).status, 409, 'already rejected');
 });
 
@@ -431,7 +436,7 @@ test('Req 48: approve moves the student to the chosen slot and updates both capa
   const profile = await StudentProfile.findById(u.ali._id).lean();
   assert.strictEqual(profile.workflow_status, 'Ready for Student Review', 'back with the student, not moved forward');
   assert.deepStrictEqual(profile.pending_request_types, []);
-  assert.match((await Notification.findOne({ user_id: u.ali._id }).sort({ created_at: -1 }).lean()).message, /SC-2026-A2 was approved: your CSEN 301 tutorial is now group T4 \(Wednesday 10:00-11:30\)/);
+  assert.match((await Notification.findOne({ user_id: u.ali._id }).sort({ created_at: -1 }).lean()).message, /SC-REQ-A2 was approved: your CSEN 301 tutorial is now group T4 \(Wednesday 10:00-11:30\)/);
 
   assert.strictEqual((await decide(u.coord, 'req-A2', { decision: 'APPROVE', replacementSlotId: 'slot-5' })).status, 409, 'already approved');
   assert.strictEqual((await get(u.coord, '/req-A2/alternatives')).body.currentSlot.slotId, 'slot-4');
@@ -446,8 +451,8 @@ test('Req 48: two approvals for the last seat cannot both succeed', async () => 
     await make(key, name, 'STUDENT', { guc_student_id: id, student_type: 'ADVISING', assigned_advisor_id: u.advisorA._id, workflow_status: 'Ready for Student Review' });
     await AdvisingSchedule.collection.insertOne({ _id: `sched-${key}`, student_id: u[key]._id, term_id: 'term-1', created_at: new Date(),
       entries: [{ _id: `e-${key}`, offering_id: 'off-3', course_code: 'CSEN 401', course_name: 'Computer Programming Lab', slot_ids: ['lab-a'] }] });
-    await SlotChangeRequest.collection.insertOne(row(key.toUpperCase(), u[key], 'PENDING', 0, { offering_id: 'off-3', course_code: 'CSEN 401', component_type: 'LAB',
-      current_slot_id: 'lab-a', current_slot: slot('P1', 'THURSDAY'), schedule_id: `sched-${key}`, term_id: 'term-1' }));
+    await ScheduleRequest.collection.insertOne(row(key.toUpperCase(), u[key], 'PENDING', 0, { offering_id: 'off-3', course_code: 'CSEN 401', component_type: 'LAB',
+      current_slot: slot('P1', 'THURSDAY', 'lab-a', ['CSEN 401', 'Computer Programming Lab']) }));
   }
 
   const results = await Promise.all([
@@ -460,6 +465,6 @@ test('Req 48: two approvals for the last seat cannot both succeed', async () => 
   assert.deepStrictEqual(await seatsOf('off-3'), { 'lab-a': 1, 'lab-b': 25 }, 'exactly one seat moved');
   const moved = [await slotsOf('sched-r1', 'off-3'), await slotsOf('sched-r2', 'off-3')].map((s) => s[0]).sort();
   assert.deepStrictEqual(moved, ['lab-a', 'lab-b']);
-  const statuses = (await SlotChangeRequest.find({ _id: { $in: ['req-R1', 'req-R2'] } }).lean()).map((r) => r.status).sort();
-  assert.deepStrictEqual(statuses, ['APPROVED', 'PENDING'], 'the loser stays pending for another choice');
+  const statuses = (await ScheduleRequest.find({ _id: { $in: ['req-R1', 'req-R2'] } }).lean()).map((r) => r.status).sort();
+  assert.deepStrictEqual(statuses, ['Approved', 'Pending'], 'the loser stays pending for another choice');
 });
