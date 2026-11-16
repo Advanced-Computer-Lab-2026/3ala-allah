@@ -133,6 +133,13 @@ test('Req 122: each student carries the requests awaiting action, oldest first',
   assert.deepStrictEqual(requests('jana'), [['GRADUATION_PLAN', null, null, 'Coordinator'], ['EXIT_EXAM', 'EX-2026-AAAAAA', 'CSEN 701', 'Coordinator']]);
   assert.deepStrictEqual(requests('adham'), [['SWAP', 'SW-BBBB1111', 'wants group 2 or 3', 'Swap partner']]);
   for (const key of ['omar', 'nour', 'laila', 'rana']) assert.deepStrictEqual(requests(key), [], key);
+
+  // Each request names its document, so the page can open it on the screen that handles it.
+  const ids = (key) => student(body, key).requests.map((r) => [r.type, r.id]);
+  assert.deepStrictEqual(ids('ali'), [['SLOT_CHANGE', 'aaaa1111-slot'], ['SLOT_CHANGE', 'aaaa2222-slot']]);
+  assert.deepStrictEqual(ids('jana'), [['GRADUATION_PLAN', 'gp-1'], ['EXIT_EXAM', 'ex-1']]);
+  assert.deepStrictEqual(ids('adham'), [['SWAP', 'bbbb1111-swap']]);
+  assert.strictEqual(student(body, 'malak').requests.find((r) => r.type === 'MANDATORY_COURSE_REMOVAL').id, null, 'known only through the profile flag');
 });
 
 test('Req 122: grouped by student type, with every workflow state of each type', async () => {

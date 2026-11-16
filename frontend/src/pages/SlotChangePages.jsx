@@ -7,6 +7,7 @@
 //                            Req 47 compare the current slot with the alternatives, seats and clashes.
 //                            Req 48 approve (choosing the replacement slot) or reject, with an optional note.
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api/api';
 import {
   Alert, Badge, Button, Card, Details, ErrorText, Loading, OkText, Page, Pager, StatusBadge, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
@@ -247,7 +248,9 @@ export function SlotChangeRequestsPage({ role }) {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [open, setOpen] = useState(null); // id of the request whose details are shown
+  const [query] = useSearchParams();
+  // id of the request whose details are shown; ?open=<id> (a link from the Pending work dashboard) opens one on arrival
+  const [open, setOpen] = useState(() => query.get('open'));
   const params = { ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), q: q || undefined, page, limit: 20 };
   const list = useApi('/slot-change-requests', params);
   const clear = () => { setSearch(''); setQ(''); setPage(1); };

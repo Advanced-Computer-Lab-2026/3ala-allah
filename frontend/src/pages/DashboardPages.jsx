@@ -3,6 +3,7 @@
 //                     grouped by student type, request type and Advisor. Read-only: statuses are calculated
 //                     by the system from completed actions.
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Badge, Button, Card, ErrorText, Loading, Muted, Page, StatusBadge, Table, Tabs, fmtDate, fmtDateTime, useApi } from '../ui';
 
 const TABS = [
@@ -11,6 +12,16 @@ const TABS = [
   { id: 'advisor', label: 'By Advisor' },
 ];
 const REQUEST_TONE = { SLOT_CHANGE: 'amber', EXTRA_HOURS: 'purple', MANDATORY_COURSE_REMOVAL: 'red', GRADUATION_PLAN: 'blue', EXIT_EXAM: 'blue', SWAP: 'gray' };
+
+// Where the Coordinator handles each request type. A type that is missing has no Coordinator screen:
+// group swaps are completed by another student, and extra-hours and mandatory-course removal decisions
+// are not part of this app yet.
+const ACTION_PAGE = {
+  SLOT_CHANGE: { path: '/slot-changes', verb: 'Review' },
+  GRADUATION_PLAN: { path: '/graduation-plans', verb: 'Review' },
+  EXIT_EXAM: { path: '/exit-exams', verb: 'Review' },
+};
+const actionLink = (r) => (ACTION_PAGE[r.type] && r.id ? `${ACTION_PAGE[r.type].path}?open=${encodeURIComponent(r.id)}` : null);
 
 const Tile = ({ value, label, hint }) => (
   <div className="rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-elev-1">
@@ -33,15 +44,26 @@ function Requests({ requests, only }) {
   if (!shown.length) return <span className="text-gray-400">None</span>;
   return (
     <ul className="space-y-1.5">
-      {shown.map((r, i) => (
-        <li key={`${r.type}${r.reference ?? i}`}>
-          <Badge tone={REQUEST_TONE[r.type]}>{r.label}</Badge>
-          <div className="mt-0.5 text-xs text-gray-600">
-            {[r.reference, r.detail, r.since && `since ${fmtDate(r.since)}`].filter(Boolean).join(' · ') || 'Requested'}
-          </div>
-          <div className="text-xs text-gray-500">Waiting on: {r.waitingOn}</div>
-        </li>
-      ))}
+      {shown.map((r, i) => {
+        const to = actionLink(r);
+        const body = (
+          <>
+            <Badge tone={REQUEST_TONE[r.type]}>{r.label}</Badge>
+            {to && <span className="ml-1.5 text-xs font-medium text-primary-700 group-hover:underline">{ACTION_PAGE[r.type].verb} →</span>}
+            <div className="mt-0.5 text-xs text-gray-600">
+              {[r.reference, r.detail, r.since && `since ${fmtDate(r.since)}`].filter(Boolean).join(' · ') || 'Requested'}
+            </div>
+            <div className="text-xs text-gray-500">Waiting on: {r.waitingOn}</div>
+          </>
+        );
+        return (
+          <li key={`${r.type}${r.id ?? r.reference ?? i}`}>
+            {to
+              ? <Link to={to} className="group -mx-1.5 block rounded px-1.5 py-1 hover:bg-primary-50" aria-label={`${ACTION_PAGE[r.type].verb} ${r.label.toLowerCase()} request${r.reference ? ` ${r.reference}` : ''}`}>{body}</Link>
+              : <div className="py-1">{body}</div>}
+          </li>
+        );
+      })}
     </ul>
   );
 }

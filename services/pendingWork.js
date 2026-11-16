@@ -14,6 +14,7 @@
 //   EXIT_EXAM                 ExitExamRequest PENDING                              -> Coordinator
 //   SWAP                      ScheduleRequest (kind SWAP, Open)                    -> a swap partner
 // Completed normal-student swaps are counted too (they need no action).
+// Each request carries its `id`, so the page can link to the screen where it is handled.
 const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const WorkflowAction = require('../models/WorkflowAction');
@@ -45,7 +46,7 @@ async function loadRequests(profiles) {
   const add = (studentId, type, extra) => {
     if (!profiles.has(studentId)) return; // a request of a student that no longer exists
     const list = byStudent.get(studentId) ?? byStudent.set(studentId, []).get(studentId);
-    list.push({ type, label: TYPE[type].label, waitingOn: TYPE[type].waitingOn, reference: null, detail: null, since: null, ...extra });
+    list.push({ type, id: null, label: TYPE[type].label, waitingOn: TYPE[type].waitingOn, reference: null, detail: null, since: null, ...extra });
   };
 
   const [schedule, extraHours, exitExams, plans, completedSwaps] = await Promise.all([
@@ -58,19 +59,19 @@ async function loadRequests(profiles) {
 
   for (const r of schedule) {
     if (r.kind === 'SLOT_CHANGE') {
-      add(r.student_id, 'SLOT_CHANGE', { reference: shortRef('SC', r._id), detail: [r.course_code, String(r.component_type ?? '').toLowerCase()].filter(Boolean).join(' '), since: r.created_at });
+      add(r.student_id, 'SLOT_CHANGE', { id: r._id, reference: shortRef('SC', r._id), detail: [r.course_code, String(r.component_type ?? '').toLowerCase()].filter(Boolean).join(' '), since: r.created_at });
     } else {
-      add(r.student_id, 'SWAP', { reference: shortRef('SW', r._id), detail: r.desired_groups?.length ? `wants group ${r.desired_groups.join(' or ')}` : null, since: r.created_at });
+      add(r.student_id, 'SWAP', { id: r._id, reference: shortRef('SW', r._id), detail: r.desired_groups?.length ? `wants group ${r.desired_groups.join(' or ')}` : null, since: r.created_at });
     }
   }
   for (const r of extraHours) {
     const settling = r.status === 'AWAITING_PAYMENT_CHOICE';
-    add(r.student_id, 'EXTRA_HOURS', { reference: r.request_number ?? shortRef('EH', r._id), since: r.created_at,
+    add(r.student_id, 'EXTRA_HOURS', { id: r._id, reference: r.request_number ?? shortRef('EH', r._id), since: r.created_at,
       detail: `${r.total_hours} extra hour${r.total_hours === 1 ? '' : 's'}${settling ? ', approved' : ''}`,
       ...(settling ? { waitingOn: 'Student payment choice' } : {}) });
   }
-  for (const r of exitExams) add(r.student_id, 'EXIT_EXAM', { reference: r.request_number, detail: r.course_code, since: r.created_at });
-  for (const r of plans) add(r.student_id, 'GRADUATION_PLAN', { since: r.submitted_at });
+  for (const r of exitExams) add(r.student_id, 'EXIT_EXAM', { id: r._id, reference: r.request_number, detail: r.course_code, since: r.created_at });
+  for (const r of plans) add(r.student_id, 'GRADUATION_PLAN', { id: r._id, since: r.submitted_at });
   // Mandatory-course removal requests are only known through the profile flag the feature maintains.
   for (const p of profiles.values()) {
     if ((p.pending_request_types || []).includes('MANDATORY_COURSE_REMOVAL')) add(p._id, 'MANDATORY_COURSE_REMOVAL', {});
