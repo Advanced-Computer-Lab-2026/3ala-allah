@@ -4,6 +4,9 @@ const { protect, requireRole } = require('../middleware/auth');
 const { handleErrors } = require('../services/httpError');
 const c = require('../controllers/scheduleController');
 
+const requests = require('../controllers/scheduleRequestController');
+const { transactional } = require('../services/schedulingTransaction');
+
 const router = express.Router();
 router.use(protect);
 
@@ -17,6 +20,14 @@ router.get('/me/courses/:offeringId', student, wrap(c.myCourse)); //       Req 3
 router.get('/me/export', student, wrap(c.exportSchedule)); //              Req 49
 router.get('/swap-groups', student, wrap(c.swapGroups)); //                Req 34
 router.get('/student/:studentId', staff, wrap(c.studentSchedule)); //      Req 31 (staff)
+
+router.get('/swaps', student, wrap(requests.listSwaps));
+router.post('/swaps', student, transactional(requests.submitSwap));
+router.post('/swaps/:id/complete', student, transactional(requests.completeSwap));
+router.post('/swaps/:id/withdraw', student, transactional(requests.withdrawSwap));
+router.get('/slot-changes', student, wrap(requests.listSlotChanges));
+router.post('/slot-changes', student, transactional(requests.submitSlotChange));
+router.post('/slot-changes/:id/withdraw', student, transactional(requests.withdrawSlotChange));
 
 router.use(handleErrors);
 module.exports = router;

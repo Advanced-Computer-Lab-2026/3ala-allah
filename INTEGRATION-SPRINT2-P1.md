@@ -1,0 +1,9 @@
+# Sprint 2 Person 1
+
+- **Req 24.** In Administrator → Offerings, select the target term and open **Duplicate offerings from a previous term**. The API copies drafts, skips existing course codes, and reports conflicts for review.
+- **Req 35–39.** Normal students use **Swap groups**. A swap is an exchange of two processed group assignments. The scheduling transaction preserves each slot's total enrolment and prevents double completion.
+- **Req 40–42.** Advising students use **My schedule** to submit, inspect, and withdraw a slot-change request. The staff workflow (Req 43–48) should read `ScheduleRequest` documents with `kind: 'SLOT_CHANGE'`. Set `status` to `Approved` or `Rejected`, store the staff message in `response`, and include a schedule slot view in `replacement_slot` when approved. Use the same scheduling transaction for review and withdrawal, and clear the student's `SLOT_CHANGE` pending flag when their last pending request is resolved.
+- **Req 116.** Enable the Google Calendar API and create a Google OAuth web client. Add `APP_ORIGIN` plus `/api/calendar/google/callback` to its authorized redirect URIs. Set `GOOGLE_CALENDAR_CLIENT_ID` and `GOOGLE_CALENDAR_CLIENT_SECRET`. Students sync from **My schedule**. Running sync again updates the events for that student and term. The app only keeps the Google access token in memory while writing the events.
+- **Req 118.** Set the existing SMTP variables and enter finalized semester standings under **Semester standing** as an administrator. Enter standings in semester order so a gap does not trigger a warning. Saving the same standing retries a failed send. The branch uses recorded semester history because the profile stores only one academic standing.
+
+Run the branch tests with `node --test tests/person1.api.test.js`. They use an isolated MongoDB replica set and an injected email sender.

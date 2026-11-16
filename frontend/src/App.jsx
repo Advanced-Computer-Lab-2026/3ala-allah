@@ -1,3 +1,4 @@
+import SemesterStandingPage from './pages/SemesterStandingPage';
 // App shell: sign-in (Req 1), sign-out (Req 3) and a role-based menu over the shared pages in ../components.
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
@@ -32,6 +33,7 @@ function pagesFor(user) {
     case 'ADMIN':
       return [...common,
         { path: '/students', label: 'Students', element: <StudentDirectoryPage role="ADMIN" /> },
+        { path: '/semester-standing', label: 'Semester standing', element: <SemesterStandingPage /> },
         { path: '/admin/users', label: 'Users', element: <AdminUserManagement /> },
         { path: '/terms', label: 'Terms', element: <TermsPage /> },
         { path: '/catalogue', label: 'Catalogue', element: <CourseCataloguePage /> },

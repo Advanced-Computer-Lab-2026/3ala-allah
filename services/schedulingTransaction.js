@@ -15,7 +15,7 @@ async function assertTransactionSupport() {
 }
 
 async function initializeScheduling() {
-  for (const name of ['CourseOffering', 'ScheduleTemplate', 'GroupAssignment', 'WorkflowAction']) {
+  for (const name of ['CourseOffering', 'ScheduleTemplate', 'GroupAssignment', 'WorkflowAction', 'ScheduleRequest']) {
     await require(`../models/${name}`).init();
   }
   await SchedulingWrite.init();
