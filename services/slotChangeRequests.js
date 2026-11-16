@@ -3,6 +3,7 @@
 // Req 46: one request opened from that list, with the student's and the response's full details (details()).
 // Req 47: the student's current slot beside the other slots of that component, with remaining seats and
 //         timetable clashes (compare()).
+// Req 48: approve (choosing the exact replacement slot) or reject, with an optional response note (decide()).
 // Req 45: filtered by request status, Advisor, course and submission date (?status=&advisorId=&course=&from=&to=).
 //   Advisor      -> requests of the advising students currently assigned to them
 //   Coordinator  -> every advising student's requests
@@ -16,6 +17,9 @@ const AcademicTerm = require('../models/AcademicTerm');
 const AdvisingSchedule = require('../models/AdvisingSchedule');
 const CourseOffering = require('../models/CourseOffering');
 const { remainingOf, groupsOverlap, byWeek } = require('./offeringRules');
+const { withSchedulingTransaction } = require('./schedulingTransaction');
+const { recordWorkflowAction } = require('./workflowStatus');
+const { createNotification } = require('./inAppNotifications');
 const { HttpError } = require('./httpError');
 
 const STATUS_LABEL = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
@@ -212,7 +216,13 @@ async function scheduleFor(r) {
  */
 async function compare(viewer, id) {
   const { r } = await loadVisible(viewer, id);
-  const [offering, schedule] = await Promise.all([CourseOffering.findById(r.offering_id).lean(), scheduleFor(r)]);
+  return buildComparison(r);
+}
+
+// Reads one after another (never in parallel), so it can also run inside a scheduling transaction (Req 48).
+async function buildComparison(r) {
+  const offering = await CourseOffering.findById(r.offering_id).lean();
+  const schedule = await scheduleFor(r);
   if (!offering) throw new HttpError(404, `The ${r.course_code} offering of this request no longer exists.`);
 
   const sameType = (offering.groups || []).filter((g) => g.type === r.component_type);
@@ -252,10 +262,104 @@ async function compare(viewer, id) {
     componentType: r.component_type,
     componentLabel: COMPONENT_LABEL[r.component_type] ?? r.component_type,
     hasSchedule: Boolean(schedule),
+    scheduleId: schedule?._id ?? null,
     currentSlot: current ? present(current) : null,
     alternatives,
     availableCount: alternatives.filter((a) => a.available).length,
   };
 }
 
-module.exports = { STATUS_LABEL, COMPONENT_LABEL, presentRequest, listForStaff, details, compare };
+const DECISIONS = { APPROVE: 'APPROVED', REJECT: 'REJECTED' };
+// Req 40 / 48: a slot can only be changed while the completed schedule is with the student for review.
+const UNDER_REVIEW = ['Ready for Student Review', 'Change Request Pending'];
+const slotWords = (s) => `group ${s.groupNumber} (${String(s.day).charAt(0)}${String(s.day).slice(1).toLowerCase()} ${s.startTime}-${s.endTime})`;
+
+/**
+ * Req 48: approve or reject a PENDING request, with an optional response note.
+ *
+ * Approval names the exact replacement slot. Inside ONE scheduling transaction the request is re-read, the
+ * replacement's capacity and timetable clashes are checked again, and then the schedule entry, both slots'
+ * seat counts and the request are written together. Scheduling transactions take the same write lock as
+ * every other seat change, so two approvals racing for the last seat run one after the other: the second
+ * sees the slot full and gets a 409. Nothing is written when any check fails.
+ *
+ * The schedule is not moved forward: it stays with the student for review. When this was the student's last
+ * pending request, a "Change Request Pending" status returns to "Ready for Student Review".
+ */
+async function decide(viewer, id, body = {}) {
+  const status = DECISIONS[String(body.decision ?? '').trim().toUpperCase()];
+  if (!status) throw new HttpError(400, 'Choose approve or reject.', { errors: { decision: 'Choose approve or reject.' } });
+  const note = String(body.note ?? '').trim();
+  if (note.length > 1000) throw new HttpError(400, 'The response note must be at most 1000 characters.', { errors: { note: 'Too long.' } });
+  const replacementId = String(body.replacementSlotId ?? '').trim();
+  if (status === 'APPROVED' && !replacementId) {
+    throw new HttpError(400, 'Choose the replacement slot to approve this request.', { errors: { replacementSlotId: 'Choose a replacement slot.' } });
+  }
+
+  const outcome = await withSchedulingTransaction(async () => {
+    const { r, profile } = await loadVisible(viewer, id);
+    if (r.status !== 'PENDING') throw new HttpError(409, `This request was already ${(STATUS_LABEL[r.status] ?? r.status).toLowerCase()}.`);
+    const now = new Date();
+    const decision = { status, response_note: note || null, decided_by: viewer._id, decided_at: now };
+    let replacement = null;
+
+    if (status === 'APPROVED') {
+      if (!UNDER_REVIEW.includes(profile.workflow_status)) {
+        throw new HttpError(409, 'This schedule is no longer with the student for review, so its slots cannot be changed. Reject the request instead.');
+      }
+      const c = await buildComparison(r);
+      if (!c.hasSchedule || c.currentSlot?.slotId !== r.current_slot_id) {
+        throw new HttpError(409, 'The student\'s schedule no longer has the slot this request is about. Reject the request instead.');
+      }
+      replacement = c.alternatives.find((a) => a.slotId === replacementId);
+      if (!replacement) {
+        throw new HttpError(400, `Choose another ${c.componentLabel.toLowerCase()} slot of ${r.course_code}.`, { errors: { replacementSlotId: 'Not an alternative slot of this course component.' } });
+      }
+      if (replacement.isFull) throw new HttpError(409, `${c.componentLabel} ${slotWords(replacement)} has no seats left. Choose another slot.`);
+      if (replacement.clashes.length) {
+        const first = replacement.clashes[0];
+        throw new HttpError(409, `${c.componentLabel} ${slotWords(replacement)} clashes with the student's ${first.courseCode} ${first.componentLabel.toLowerCase()}. Choose another slot.`);
+      }
+
+      // The seat moves: one more in the replacement (only while it is below capacity), one fewer in the old slot.
+      const seats = await CourseOffering.updateOne(
+        { _id: r.offering_id, groups: { $elemMatch: { _id: replacement.slotId, assigned_count: { $lt: replacement.maxCapacity } } } },
+        { $inc: { 'groups.$[to].assigned_count': 1, 'groups.$[from].assigned_count': -1 } },
+        { arrayFilters: [{ 'to._id': replacement.slotId }, { 'from._id': r.current_slot_id, 'from.assigned_count': { $gt: 0 } }] },
+      );
+      if (!seats.matchedCount) throw new HttpError(409, `${c.componentLabel} ${slotWords(replacement)} has no seats left. Choose another slot.`);
+      const moved = await AdvisingSchedule.updateOne(
+        { _id: c.scheduleId, entries: { $elemMatch: { offering_id: r.offering_id, slot_ids: r.current_slot_id } } },
+        { $set: { 'entries.$[e].slot_ids.$[s]': replacement.slotId } },
+        { arrayFilters: [{ 'e.offering_id': r.offering_id }, { s: r.current_slot_id }] },
+      );
+      if (!moved.modifiedCount) throw new HttpError(409, 'The student\'s schedule changed while you were deciding. Open the request again.');
+      decision.replacement_slot_id = replacement.slotId;
+      decision.replacement_slot = { group_number: replacement.groupNumber, day: replacement.day, start_time: replacement.startTime, end_time: replacement.endTime, room: replacement.room };
+    }
+
+    const updated = await SlotChangeRequest.findOneAndUpdate({ _id: r._id, status: 'PENDING' }, { $set: decision }, { returnDocument: 'after' }).lean();
+    if (!updated) throw new HttpError(409, 'This request was already decided or withdrawn.');
+
+    // Nothing left to handle: the student is no longer waiting on a change request.
+    const stillPending = await SlotChangeRequest.countDocuments({ student_id: r.student_id, status: 'PENDING' });
+    if (!stillPending) {
+      await StudentProfile.updateOne({ _id: r.student_id }, { $pull: { pending_request_types: 'SLOT_CHANGE' } });
+      if (profile.workflow_status === 'Change Request Pending') {
+        await recordWorkflowAction(r.student_id, 'SENT_FOR_STUDENT_REVIEW', viewer._id, `Slot-change request ${r.request_number} ${status.toLowerCase()}; no request is pending.`);
+      }
+    }
+    return { r: updated, replacement, stillPending };
+  });
+
+  // After the commit, so a failed transaction never tells the student something that did not happen.
+  const { r, replacement } = outcome;
+  const what = `${r.course_code} ${(COMPONENT_LABEL[r.component_type] ?? r.component_type).toLowerCase()}`;
+  await createNotification(r.student_id, status === 'APPROVED'
+    ? `Your slot-change request ${r.request_number} was approved: your ${what} is now ${slotWords(replacement)}.${note ? ` Note: ${note}` : ''}`
+    : `Your slot-change request ${r.request_number} for the ${what} was rejected.${note ? ` Note: ${note}` : ''}`).catch(() => {});
+
+  return { request: await details(viewer, r._id), pendingForStudent: outcome.stillPending };
+}
+
+module.exports = { STATUS_LABEL, COMPONENT_LABEL, presentRequest, listForStaff, details, compare, decide };

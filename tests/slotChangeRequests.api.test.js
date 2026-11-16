@@ -1,18 +1,21 @@
 // End-to-end API tests for Req 43 (the Advisor / Coordinator list of advising-student slot-change requests)
 // Req 44 (searching it by student ID, student name or course code) and Req 45 (filtering it by status,
 // Advisor, course and submission date) Req 46 (opening one request from the results)
-// and Req 47 (comparing the current slot with the alternatives, their remaining seats and timetable clashes).
+// Req 47 (comparing the current slot with the alternatives, their remaining seats and timetable clashes)
+// and Req 48 (approving with a replacement slot, or rejecting, atomically). A replica set is used because
+// approvals run in a transaction.
 const test = require('node:test');
 const assert = require('node:assert');
 const mongoose = require('mongoose');
 const request = require('supertest');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 const { createApp } = require('../app');
 const User = require('../models/User');
 const AcademicTerm = require('../models/AcademicTerm');
 const AdvisingSchedule = require('../models/AdvisingSchedule');
 const CourseOffering = require('../models/CourseOffering');
+const Notification = require('../models/Notification');
 const StudentProfile = require('../models/StudentProfile');
 const SlotChangeRequest = require('../models/SlotChangeRequest');
 const { createSessions } = require('./helpers/session');
@@ -43,7 +46,7 @@ const row = (n, student, status, daysAgo, extra = {}) => ({
 });
 
 test.before(async () => {
-  mongo = await MongoMemoryServer.create();
+  mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(mongo.getUri());
   await make('coord', 'Rania Lotfy', 'COORDINATOR');
   await make('admin', 'Ahmed Saeed', 'ADMIN');
@@ -342,4 +345,121 @@ test('Req 43: a reassigned student\'s requests move to the new Advisor', async (
   await StudentProfile.updateOne({ _id: u.hana._id }, { assigned_advisor_id: u.advisorC._id });
   assert.deepStrictEqual(numbers(await get(u.advisorB)), []);
   assert.deepStrictEqual(numbers(await get(u.advisorC)), ['SC-2026-H1', 'SC-2026-H2']);
+});
+
+// ---------------------------------------------------------------------------------------------- Req 48
+const decide = (user, id, body) => request(app).post(`${BASE}/${id}/decision`).set(user ? auth(user) : {}).send(body);
+const seatsOf = async (offeringId) => Object.fromEntries((await CourseOffering.findById(offeringId).lean()).groups.map((g) => [g._id, g.assigned_count]));
+const slotsOf = async (scheduleId, offeringId) => (await AdvisingSchedule.findById(scheduleId).lean()).entries.find((e) => e.offering_id === offeringId).slot_ids;
+const underReview = (user, status = 'Ready for Student Review') =>
+  StudentProfile.updateOne({ _id: user._id }, { workflow_status: status, pending_request_types: ['SLOT_CHANGE'] });
+
+test('Req 48: the decision is validated and follows the request\'s access rules', async () => {
+  assert.strictEqual((await decide(null, 'req-A2', { decision: 'REJECT' })).status, 401);
+  assert.strictEqual((await decide(u.ali, 'req-A2', { decision: 'REJECT' })).status, 403);
+  assert.strictEqual((await decide(u.admin, 'req-A2', { decision: 'REJECT' })).status, 403);
+  assert.strictEqual((await decide(u.advisorB, 'req-A2', { decision: 'REJECT' })).status, 403, 'another Advisor\'s student');
+  assert.strictEqual((await decide(u.coord, 'no-such-request', { decision: 'REJECT' })).status, 404);
+  assert.strictEqual((await decide(u.advisorA, 'req-A2', { decision: 'MAYBE' })).status, 400);
+  assert.strictEqual((await decide(u.advisorA, 'req-A2', { decision: 'APPROVE' })).status, 400, 'approval needs the replacement slot');
+  assert.strictEqual((await decide(u.advisorA, 'req-A2', { decision: 'REJECT', note: 'x'.repeat(1001) })).status, 400);
+  assert.strictEqual((await decide(u.coord, 'req-H1', { decision: 'REJECT' })).status, 409, 'a withdrawn request cannot be decided');
+  assert.strictEqual((await SlotChangeRequest.findById('req-A2').lean()).status, 'PENDING');
+});
+
+test('Req 48: approval is refused, and nothing changes, when the replacement fails revalidation', async () => {
+  const before = { seats: await seatsOf('off-1'), slots: await slotsOf('sched-ali', 'off-1') };
+  const approve = (replacementSlotId, user = u.advisorA, id = 'req-A2') => decide(user, id, { decision: 'APPROVE', replacementSlotId });
+
+  const early = await approve('slot-4');
+  assert.strictEqual(early.status, 409, 'the schedule is not with the student for review');
+  assert.match(early.body.message, /no longer with the student/);
+  await underReview(u.ali, 'Change Request Pending');
+
+  assert.strictEqual((await approve('lec-1')).status, 400, 'a lecture is not an alternative tutorial');
+  assert.strictEqual((await approve('slot-1')).status, 400, 'the current slot is not a replacement');
+  assert.strictEqual((await approve('m-1')).status, 400, 'a slot of another course');
+  const full = await approve('slot-2');
+  assert.strictEqual(full.status, 409);
+  assert.match(full.body.message, /no seats left/);
+  const clash = await approve('slot-3');
+  assert.strictEqual(clash.status, 409);
+  assert.match(clash.body.message, /clashes with the student's MATH 301 lecture/);
+  await underReview(u.omar);
+  assert.strictEqual((await approve('slot-4', u.coord, 'req-O1')).status, 409, 'the student has no stored schedule');
+
+  assert.deepStrictEqual({ seats: await seatsOf('off-1'), slots: await slotsOf('sched-ali', 'off-1') }, before);
+  assert.strictEqual((await SlotChangeRequest.findById('req-A2').lean()).status, 'PENDING');
+});
+
+test('Req 48: reject with a response note; the schedule and seats stay as they are', async () => {
+  const before = await seatsOf('off-1');
+  const res = await decide(u.advisorA, 'req-A3', { decision: 'REJECT', note: '  The other groups clash with your lecture.  ' });
+  assert.strictEqual(res.status, 200);
+  const r = res.body.request;
+  assert.strictEqual(r.status, 'REJECTED');
+  assert.strictEqual(r.responseNote, 'The other groups clash with your lecture.');
+  assert.strictEqual(r.replacementSlot, null);
+  assert.deepStrictEqual(r.decidedBy, { id: u.advisorA._id, fullName: 'Amr Hassan', role: 'ADVISOR' });
+  assert.strictEqual(res.body.pendingForStudent, 1);
+  assert.deepStrictEqual(await seatsOf('off-1'), before);
+  assert.deepStrictEqual(await slotsOf('sched-ali', 'off-1'), ['lec-1', 'slot-1']);
+
+  const profile = await StudentProfile.findById(u.ali._id).lean();
+  assert.strictEqual(profile.workflow_status, 'Change Request Pending', 'another request is still pending');
+  assert.deepStrictEqual(profile.pending_request_types, ['SLOT_CHANGE']);
+  assert.match((await Notification.findOne({ user_id: u.ali._id }).sort({ created_at: -1 }).lean()).message, /SC-2026-A3 .* was rejected\. Note: The other groups clash/);
+  assert.strictEqual((await decide(u.advisorA, 'req-A3', { decision: 'REJECT' })).status, 409, 'already rejected');
+});
+
+test('Req 48: approve moves the student to the chosen slot and updates both capacities together', async () => {
+  const res = await decide(u.coord, 'req-A2', { decision: 'APPROVE', replacementSlotId: 'slot-4' });
+  assert.strictEqual(res.status, 200);
+  const r = res.body.request;
+  assert.strictEqual(r.status, 'APPROVED');
+  assert.strictEqual(r.responseNote, null, 'the note is optional');
+  assert.deepStrictEqual(r.replacementSlot, { groupNumber: 'T4', day: 'WEDNESDAY', startTime: '10:00', endTime: '11:30', room: 'C6.01' });
+  assert.strictEqual(r.currentSlot.groupNumber, 'T1', 'the request still records the slot it was about');
+  assert.strictEqual(r.decidedBy.role, 'COORDINATOR');
+  assert.strictEqual(res.body.pendingForStudent, 0);
+
+  assert.deepStrictEqual(await slotsOf('sched-ali', 'off-1'), ['lec-1', 'slot-4']);
+  const seats = await seatsOf('off-1');
+  assert.deepStrictEqual([seats['slot-1'], seats['slot-4']], [9, 26]);
+  assert.deepStrictEqual([seats['lec-1'], seats['slot-2'], seats['slot-3']], [60, 30, 29], 'no other slot changes');
+
+  const profile = await StudentProfile.findById(u.ali._id).lean();
+  assert.strictEqual(profile.workflow_status, 'Ready for Student Review', 'back with the student, not moved forward');
+  assert.deepStrictEqual(profile.pending_request_types, []);
+  assert.match((await Notification.findOne({ user_id: u.ali._id }).sort({ created_at: -1 }).lean()).message, /SC-2026-A2 was approved: your CSEN 301 tutorial is now group T4 \(Wednesday 10:00-11:30\)/);
+
+  assert.strictEqual((await decide(u.coord, 'req-A2', { decision: 'APPROVE', replacementSlotId: 'slot-5' })).status, 409, 'already approved');
+  assert.strictEqual((await get(u.coord, '/req-A2/alternatives')).body.currentSlot.slotId, 'slot-4');
+});
+
+test('Req 48: two approvals for the last seat cannot both succeed', async () => {
+  const group = (_id, group_number, max_capacity, assigned_count) =>
+    ({ _id, type: 'LAB', group_number, day: 'THURSDAY', start_time: _id === 'lab-b' ? '10:00' : '08:15', end_time: _id === 'lab-b' ? '11:30' : '09:45', room: 'C3.L1', max_capacity, assigned_count });
+  await CourseOffering.collection.insertOne({ _id: 'off-3', term_id: 'term-1', course_code: 'CSEN 401', course_name: 'Computer Programming Lab',
+    groups: [group('lab-a', 'P1', 25, 2), group('lab-b', 'P2', 25, 24)] });
+  for (const [key, name, id] of [['r1', 'Race One', '54-3001'], ['r2', 'Race Two', '54-3002']]) {
+    await make(key, name, 'STUDENT', { guc_student_id: id, student_type: 'ADVISING', assigned_advisor_id: u.advisorA._id, workflow_status: 'Ready for Student Review' });
+    await AdvisingSchedule.collection.insertOne({ _id: `sched-${key}`, student_id: u[key]._id, term_id: 'term-1', created_at: new Date(),
+      entries: [{ _id: `e-${key}`, offering_id: 'off-3', course_code: 'CSEN 401', course_name: 'Computer Programming Lab', slot_ids: ['lab-a'] }] });
+    await SlotChangeRequest.collection.insertOne(row(key.toUpperCase(), u[key], 'PENDING', 0, { offering_id: 'off-3', course_code: 'CSEN 401', component_type: 'LAB',
+      current_slot_id: 'lab-a', current_slot: slot('P1', 'THURSDAY'), schedule_id: `sched-${key}`, term_id: 'term-1' }));
+  }
+
+  const results = await Promise.all([
+    decide(u.advisorA, 'req-R1', { decision: 'APPROVE', replacementSlotId: 'lab-b' }),
+    decide(u.coord, 'req-R2', { decision: 'APPROVE', replacementSlotId: 'lab-b' }),
+  ]);
+  assert.deepStrictEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.match(results.find((r) => r.status === 409).body.message, /no seats left/);
+
+  assert.deepStrictEqual(await seatsOf('off-3'), { 'lab-a': 1, 'lab-b': 25 }, 'exactly one seat moved');
+  const moved = [await slotsOf('sched-r1', 'off-3'), await slotsOf('sched-r2', 'off-3')].map((s) => s[0]).sort();
+  assert.deepStrictEqual(moved, ['lab-a', 'lab-b']);
+  const statuses = (await SlotChangeRequest.find({ _id: { $in: ['req-R1', 'req-R2'] } }).lean()).map((r) => r.status).sort();
+  assert.deepStrictEqual(statuses, ['APPROVED', 'PENDING'], 'the loser stays pending for another choice');
 });

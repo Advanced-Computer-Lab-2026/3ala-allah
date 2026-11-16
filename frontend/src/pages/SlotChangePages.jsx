@@ -5,9 +5,11 @@
 //                            Req 45 filter by request status, Advisor, course and submission date.
 //                            Req 46 select a request from the results to open its details.
 //                            Req 47 compare the current slot with the alternatives, seats and clashes.
+//                            Req 48 approve (choosing the replacement slot) or reject, with an optional note.
 import { useEffect, useRef, useState } from 'react';
+import api, { errorMessage } from '../api/api';
 import {
-  Alert, Badge, Button, Card, Details, ErrorText, Loading, Page, Pager, StatusBadge, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
+  Alert, Badge, Button, Card, Details, ErrorText, Loading, OkText, Page, Pager, StatusBadge, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
 } from '../ui';
 
 const STATUS_TONE = { PENDING: 'amber', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'gray' };
@@ -80,9 +82,12 @@ function Verdict({ slot, isCurrent }) {
   return slot.isFull ? <Badge tone="red">No seats</Badge> : <Badge tone="amber">Timetable clash</Badge>;
 }
 
-/** Req 47: the student's current slot beside every other slot of the same component. */
-function SlotComparison({ id }) {
-  const { data, error, loading } = useApi(`/slot-change-requests/${id}/alternatives`);
+/**
+ * Req 47: the student's current slot beside every other slot of the same component.
+ * Req 48: an available alternative can be picked as the replacement slot (`selected` / `onSelect`).
+ */
+function SlotComparison({ comparison, selected, onSelect }) {
+  const { data, error, loading } = comparison;
   if (loading && !data) return <Loading />;
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!data) return null;
@@ -98,6 +103,11 @@ function SlotComparison({ id }) {
       {!data.hasSchedule && <Alert tone="warning">No stored schedule was found for this student, so timetable clashes could not be checked.</Alert>}
       <Table rowKey={(g) => g.slotId} rows={rows} selectedKey={data.currentSlot?.slotId} empty="This offering has no slot of this component."
         columns={[
+          { key: 'pick', label: <span className="sr-only">Replacement</span>, className: 'w-8', render: (g) => (g.isCurrent ? null : (
+            <input type="radio" name="replacement-slot" className="h-4 w-4 accent-primary-600 disabled:cursor-not-allowed" checked={selected === g.slotId} disabled={!g.available}
+              onChange={() => onSelect(g.slotId)} aria-label={`Use ${data.componentLabel} ${g.groupNumber} as the replacement slot`}
+              title={g.available ? undefined : 'This slot is full or clashes with the student\'s timetable.'} />
+          )) },
           { key: 'group', label: 'Group', className: 'whitespace-nowrap', render: (g) => `${data.componentLabel} ${g.groupNumber}` },
           { key: 'time', label: 'Day and time', className: 'whitespace-nowrap', render: (g) => `${titleCase(g.day)} ${g.startTime}–${g.endTime}` },
           { key: 'room', label: 'Room' },
@@ -109,12 +119,44 @@ function SlotComparison({ id }) {
   );
 }
 
-/** Req 46: the request picked from the list, read-only. */
-function RequestDetails({ id, onClose }) {
-  const { data, error, loading } = useApi(`/slot-change-requests/${id}`);
+/** Req 46: the request picked from the list. Req 47 and 48: a pending one can be compared and decided here. */
+function RequestDetails({ id, onClose, onDecided }) {
+  const { data, error, loading, reload } = useApi(`/slot-change-requests/${id}`);
   const ref = useRef(null);
   useEffect(() => { ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [id]);
   const r = data?.request;
+  const pending = r?.status === 'PENDING';
+  const comparison = useApi(pending ? `/slot-change-requests/${id}/alternatives` : null);
+  const [slotId, setSlotId] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [result, setResult] = useState({ ok: '', error: '' });
+  const chosen = comparison.data?.alternatives.find((a) => a.slotId === slotId && a.available);
+
+  const decide = async (decision) => {
+    setBusy(decision);
+    setResult({ ok: '', error: '' });
+    try {
+      await api.post(`/slot-change-requests/${id}/decision`, { decision, note, replacementSlotId: decision === 'APPROVE' ? slotId : undefined });
+      setResult({
+        ok: decision === 'APPROVE'
+          ? 'The request was approved. The student\'s schedule and both slots\' seats were updated, and the student was notified.'
+          : 'The request was rejected. The student\'s schedule was not changed, and the student was notified.',
+        error: '',
+      });
+      setNote('');
+      reload();
+      onDecided();
+    } catch (err) {
+      // Seats or the timetable may have changed since the table was loaded: show the latest picture.
+      setResult({ ok: '', error: errorMessage(err) });
+      setSlotId('');
+      comparison.reload();
+      reload();
+    } finally {
+      setBusy('');
+    }
+  };
 
   return (
     <div ref={ref} className="scroll-mt-28">
@@ -122,6 +164,7 @@ function RequestDetails({ id, onClose }) {
         actions={<Button variant="ghost" onClick={onClose}>Close</Button>}>
         {loading && !data && <Loading />}
         <ErrorText>{error}</ErrorText>
+        <OkText>{result.ok}</OkText>
         {r && (
           <>
             <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
@@ -152,13 +195,33 @@ function RequestDetails({ id, onClose }) {
             {r.status === 'PENDING' && (
               <div className="mt-5 border-t border-gray-100 pt-4">
                 <Section title="Current slot and alternatives">
-                  <SlotComparison id={id} />
+                  <SlotComparison comparison={comparison} selected={chosen?.slotId ?? ''} onSelect={setSlotId} />
                 </Section>
               </div>
             )}
             <div className="mt-5 border-t border-gray-100 pt-4">
               <Section title="Response">
-                {r.status === 'PENDING' && <p className="text-sm text-gray-600">This request is waiting for an Advisor or Coordinator to approve or reject it.</p>}
+                {pending && (
+                  <>
+                    <p className="mb-2 text-sm text-gray-600">
+                      To approve, pick the replacement slot in the table above. Seats and timetable clashes are checked again when you approve.
+                      The schedule stays with the student for review. Rejecting leaves the schedule as it is.
+                    </p>
+                    <ErrorText>{result.error}</ErrorText>
+                    <label className="block max-w-2xl">
+                      <span className="mb-1 block text-xs font-medium text-gray-600">Response note (optional)</span>
+                      <textarea className={`${inputClass} w-full`} rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
+                        placeholder="e.g., Moved you to the Monday group; it still had seats." />
+                    </label>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <Button disabled={Boolean(busy) || !chosen} onClick={() => decide('APPROVE')}>
+                        {busy === 'APPROVE' ? 'Approving…' : chosen ? `Approve · move to ${comparison.data.componentLabel} ${chosen.groupNumber}` : 'Approve'}
+                      </Button>
+                      <Button variant="secondary" disabled={Boolean(busy)} onClick={() => decide('REJECT')}>{busy === 'REJECT' ? 'Rejecting…' : 'Reject'}</Button>
+                      {!chosen && <span className="text-xs text-gray-500">Pick a replacement slot to approve.</span>}
+                    </div>
+                  </>
+                )}
                 {r.status === 'WITHDRAWN' && <p className="text-sm text-gray-600">The student withdrew this request{r.withdrawnAt ? ` on ${fmtDateTime(r.withdrawnAt)}` : ''}. No response is needed.</p>}
                 {(r.status === 'APPROVED' || r.status === 'REJECTED') && (
                   <Details rows={[
@@ -242,7 +305,7 @@ export function SlotChangeRequestsPage({ role }) {
           <Button variant="ghost" disabled={!filtered && !q} onClick={() => { setFilters(NO_FILTERS); clear(); }}>Reset</Button>
         </div>
       </Card>
-      {open && <RequestDetails key={open} id={open} onClose={() => setOpen(null)} />}
+      {open && <RequestDetails key={open} id={open} onClose={() => setOpen(null)} onDecided={list.reload} />}
       <ErrorText>{list.error}</ErrorText>
       {list.loading && !list.data ? <Loading /> : list.data && (
         <>
