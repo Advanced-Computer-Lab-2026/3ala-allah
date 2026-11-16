@@ -1,5 +1,6 @@
 // End-to-end API tests for Req 43 (the Advisor / Coordinator list of advising-student slot-change requests)
-// and Req 44 (searching it by student ID, student name or course code).
+// Req 44 (searching it by student ID, student name or course code) and Req 45 (filtering it by status,
+// Advisor, course and submission date).
 const test = require('node:test');
 const assert = require('node:assert');
 const mongoose = require('mongoose');
@@ -153,6 +154,62 @@ test('Req 44: search results are paged', async () => {
   const res = await get(u.coord, '?q=csen&limit=2&page=3');
   assert.deepStrictEqual(numbers(res), ['SC-2026-H2']);
   assert.strictEqual(res.body.totalPages, 3);
+});
+
+const day = (daysAgo) => {
+  const d = new Date(Date.now() - daysAgo * DAY);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+test('Req 45: filter by request status; the counts still show every status', async () => {
+  const res = await get(u.coord, '?status=PENDING');
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(numbers(res), ['SC-2026-A3', 'SC-2026-A2', 'SC-2026-O1']);
+  assert.strictEqual(res.body.total, 3);
+  assert.deepStrictEqual(res.body.counts, { PENDING: 3, APPROVED: 1, REJECTED: 1, WITHDRAWN: 1 });
+  assert.deepStrictEqual(numbers(await get(u.coord, '?status=withdrawn')), ['SC-2026-H1']);
+  assert.deepStrictEqual(numbers(await get(u.advisorA, '?status=REJECTED')), []);
+  assert.strictEqual((await get(u.coord, '?status=DONE')).status, 400);
+});
+
+test('Req 45: filter by Advisor, including students without one', async () => {
+  assert.deepStrictEqual(numbers(await get(u.coord, `?advisorId=${u.advisorB._id}`)), ['SC-2026-H1', 'SC-2026-H2']);
+  assert.deepStrictEqual(numbers(await get(u.coord, '?advisorId=NONE')), ['SC-2026-O1']);
+  assert.deepStrictEqual(numbers(await get(u.coord, `?advisorId=${u.advisorC._id}`)), []);
+  assert.deepStrictEqual(numbers(await get(u.advisorA, `?advisorId=${u.advisorB._id}`)), [], 'an Advisor cannot filter their way into another Advisor\'s students');
+});
+
+test('Req 45: filter by course', async () => {
+  assert.deepStrictEqual(numbers(await get(u.coord, '?course=MATH%20301')), ['SC-2026-O1']);
+  assert.strictEqual((await get(u.coord, '?course=CSEN%20301')).body.total, 5);
+  assert.deepStrictEqual(numbers(await get(u.coord, '?course=CSEN')), [], 'the course filter is an exact course code');
+});
+
+test('Req 45: filter by submission date, both days included', async () => {
+  assert.deepStrictEqual(numbers(await get(u.coord, `?from=${day(3)}`)), ['SC-2026-A3', 'SC-2026-A1', 'SC-2026-H1']);
+  assert.deepStrictEqual(numbers(await get(u.coord, `?to=${day(5)}`)), ['SC-2026-A2', 'SC-2026-O1']);
+  assert.deepStrictEqual(numbers(await get(u.coord, `?from=${day(4)}&to=${day(3)}`)), ['SC-2026-H1', 'SC-2026-H2']);
+  assert.deepStrictEqual(numbers(await get(u.coord, `?from=${day(4)}&to=${day(4)}`)), ['SC-2026-H2'], 'a single day');
+  assert.strictEqual((await get(u.coord, '?from=yesterday')).status, 400);
+  assert.strictEqual((await get(u.coord, '?to=2026-13-45')).status, 400);
+  assert.strictEqual((await get(u.coord, `?from=${day(1)}&to=${day(4)}`)).status, 400, 'from after to');
+});
+
+test('Req 45: filters combine with each other and with the search', async () => {
+  const res = await get(u.coord, `?status=PENDING&advisorId=${u.advisorA._id}&course=CSEN%20301&from=${day(3)}&q=ali`);
+  assert.deepStrictEqual(numbers(res), ['SC-2026-A3']);
+  assert.deepStrictEqual(res.body.counts, { PENDING: 1, APPROVED: 1, REJECTED: 0, WITHDRAWN: 0 });
+  assert.deepStrictEqual(numbers(await get(u.coord, '?status=PENDING&q=hana')), []);
+});
+
+test('Req 45: the response lists the Advisors and courses to filter by', async () => {
+  const coord = (await get(u.coord, '?status=REJECTED')).body.filterOptions;
+  assert.deepStrictEqual(coord.statuses.map((o) => o.value), ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN']);
+  assert.deepStrictEqual(coord.advisors.map((o) => o.label), ['Amr Hassan', 'Salma Fathy', 'Not assigned'], 'not narrowed by the current filter');
+  assert.deepStrictEqual(coord.courses, [{ value: 'CSEN 301', label: 'CSEN 301 · Data Structures' }, { value: 'MATH 301', label: 'MATH 301 · Mathematics III' }]);
+  const advisor = (await get(u.advisorA)).body.filterOptions;
+  assert.deepStrictEqual(advisor.advisors.map((o) => o.label), ['Amr Hassan']);
+  assert.deepStrictEqual(advisor.courses.map((o) => o.value), ['CSEN 301']);
 });
 
 test('Req 43: a reassigned student\'s requests move to the new Advisor', async () => {

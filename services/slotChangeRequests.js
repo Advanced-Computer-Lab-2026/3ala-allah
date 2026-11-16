@@ -1,5 +1,6 @@
 // Req 43: the list of advising-student slot-change requests for an Advisor or a Coordinator.
 // Req 44: the same list searched by student ID, student name or course code (?q=).
+// Req 45: filtered by request status, Advisor, course and submission date (?status=&advisorId=&course=&from=&to=).
 //   Advisor      -> requests of the advising students currently assigned to them
 //   Coordinator  -> every advising student's requests
 // Who a student's Advisor is comes from student_profiles.assigned_advisor_id at read time, so a reassigned
@@ -8,6 +9,7 @@ const SlotChangeRequest = require('../models/SlotChangeRequest');
 const { SLOT_CHANGE_STATUSES } = require('../models/SlotChangeRequest');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
+const { HttpError } = require('./httpError');
 
 const STATUS_LABEL = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
 const COMPONENT_LABEL = { LECTURE: 'Lecture', TUTORIAL: 'Tutorial', LAB: 'Lab' };
@@ -50,11 +52,26 @@ const fold = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 const compact = (v) => fold(v).replace(/[\s-]/g, '');
 const MAX_SEARCH = 100;
 
+const NO_ADVISOR = 'NONE'; // advisorId value for students who have no Advisor at the moment
+
+/** A YYYY-MM-DD day in the server's time zone: its first moment, or its last when `endOfDay`. */
+function parseDay(value, name, endOfDay) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}`) : new Date(NaN);
+  if (Number.isNaN(d.getTime())) throw new HttpError(400, `The "${name}" date must look like 2026-11-16.`, { errors: { [name]: 'Not a valid date.' } });
+  return d;
+}
+
 /**
  * Req 43. `viewer` is the signed-in Advisor or Coordinator. Pending requests come first (they need an answer),
  * then the newest. Returns one page plus a count per status over everything the viewer may see.
  * Req 44: `query.q` keeps only the requests whose student ID, student name or course code contains it;
  * the counts then describe the matches.
+ * Req 45: `status`, `advisorId` (a user id, or NONE for students without an Advisor), `course` (a course code)
+ * and `from` / `to` (submission date, YYYY-MM-DD, both inclusive) narrow the list and combine with the search.
+ * The counts ignore the status filter, so they show how many requests each status would give.
+ * `filterOptions` lists the Advisors and courses that appear in the viewer's requests.
  */
 async function listForStaff(viewer, query = {}) {
   const scope = { student_type: 'ADVISING' };
@@ -64,6 +81,34 @@ async function listForStaff(viewer, query = {}) {
   const profiles = new Map(profileRows.map((p) => [p._id, p]));
 
   let rows = await SlotChangeRequest.find({ student_id: { $in: [...profiles.keys()] } }).sort({ created_at: -1 }).lean();
+  const advisorOf = (r) => profiles.get(r.student_id)?.assigned_advisor_id ?? null;
+
+  // What the filter menus offer: taken from everything the viewer may see, before any filter.
+  const advisorIds = [...new Set(rows.map(advisorOf).filter(Boolean))];
+  const advisorUsers = await User.find({ _id: { $in: advisorIds } }).select('full_name guc_email').lean();
+  const courseNames = new Map();
+  for (const r of rows) if (!courseNames.has(r.course_code)) courseNames.set(r.course_code, r.course_name ?? null);
+  const filterOptions = {
+    statuses: SLOT_CHANGE_STATUSES.map((value) => ({ value, label: STATUS_LABEL[value] })),
+    advisors: [
+      ...advisorUsers.map((a) => ({ value: a._id, label: a.full_name, email: a.guc_email })).sort((a, b) => a.label.localeCompare(b.label)),
+      ...(rows.some((r) => !advisorOf(r)) ? [{ value: NO_ADVISOR, label: 'Not assigned', email: null }] : []),
+    ],
+    courses: [...courseNames].map(([value, name]) => ({ value, label: name ? `${value} · ${name}` : value })).sort((a, b) => a.value.localeCompare(b.value)),
+  };
+
+  const status = String(query.status ?? '').trim().toUpperCase();
+  if (status && !SLOT_CHANGE_STATUSES.includes(status)) throw new HttpError(400, 'Unknown status.', { errors: { status: 'Choose Pending, Approved, Rejected or Withdrawn.' } });
+  const advisorId = String(query.advisorId ?? '').trim();
+  const course = String(query.course ?? '').trim();
+  const from = parseDay(query.from, 'from', false);
+  const to = parseDay(query.to, 'to', true);
+  if (from && to && from > to) throw new HttpError(400, 'The "from" date must not be after the "to" date.', { errors: { from: 'After the "to" date.' } });
+
+  if (advisorId) rows = rows.filter((r) => (advisorId.toUpperCase() === NO_ADVISOR ? !advisorOf(r) : advisorOf(r) === advisorId));
+  if (course) rows = rows.filter((r) => compact(r.course_code) === compact(course));
+  if (from) rows = rows.filter((r) => new Date(r.created_at) >= from);
+  if (to) rows = rows.filter((r) => new Date(r.created_at) <= to);
 
   const q = String(query.q ?? '').trim().slice(0, MAX_SEARCH);
   if (q) {
@@ -78,6 +123,7 @@ async function listForStaff(viewer, query = {}) {
 
   const counts = Object.fromEntries(SLOT_CHANGE_STATUSES.map((s) => [s, 0]));
   for (const r of rows) counts[r.status] += 1;
+  if (status) rows = rows.filter((r) => r.status === status);
 
   const limit = Math.min(Math.max(parseInt(query.limit, 10) || 20, 1), 100);
   const total = rows.length;
@@ -96,7 +142,7 @@ async function listForStaff(viewer, query = {}) {
   return {
     scope: viewer.role === 'ADVISOR' ? 'ASSIGNED_STUDENTS' : 'ALL_ADVISING_STUDENTS',
     requests: pageRows.map((r) => presentRequest(r, { profiles, users })),
-    q, total, page, totalPages, counts,
+    q, total, page, totalPages, counts, filterOptions,
   };
 }
 
