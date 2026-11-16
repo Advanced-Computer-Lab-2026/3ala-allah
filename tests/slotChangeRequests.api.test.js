@@ -1,0 +1,120 @@
+// End-to-end API tests for Req 43: the Advisor / Coordinator list of advising-student slot-change requests.
+const test = require('node:test');
+const assert = require('node:assert');
+const mongoose = require('mongoose');
+const request = require('supertest');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+const { createApp } = require('../app');
+const User = require('../models/User');
+const StudentProfile = require('../models/StudentProfile');
+const SlotChangeRequest = require('../models/SlotChangeRequest');
+const { createSessions } = require('./helpers/session');
+
+const secret = 'slot-change-test-secret-32-characters-min';
+const app = createApp({ secret, sendResetEmail: async () => {} });
+const { signIn, auth } = createSessions(secret);
+const BASE = '/api/slot-change-requests';
+const u = {};
+let mongo;
+
+const get = (user, path = '') => request(app).get(BASE + path).set(user ? auth(user) : {});
+const numbers = (res) => res.body.requests.map((r) => r.requestNumber);
+
+async function make(key, name, role, profile) {
+  const user = await User.create({ full_name: name, guc_email: `${key}@${role === 'STUDENT' ? 'student.' : ''}guc.edu.eg`, password_hash: 'x', role });
+  if (profile) await StudentProfile.create({ _id: user._id, major: 'CS', current_semester: 3, academic_standing: 'Good Academic Standing', ...profile });
+  await signIn(user);
+  u[key] = user;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+const slot = (group_number, day) => ({ group_number, day, start_time: '08:15', end_time: '09:45', room: 'C6.01' });
+const row = (n, student, status, daysAgo, extra = {}) => ({
+  _id: `req-${n}`, request_number: `SC-2026-${n}`, student_id: student._id, offering_id: 'off-1', course_code: 'CSEN 301', course_name: 'Data Structures',
+  component_type: 'TUTORIAL', current_slot_id: 'slot-1', current_slot: slot('T1', 'SUNDAY'), preference_note: '', status,
+  created_at: new Date(Date.now() - daysAgo * DAY), updated_at: new Date(), ...extra,
+});
+
+test.before(async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+  await make('coord', 'Rania Lotfy', 'COORDINATOR');
+  await make('admin', 'Ahmed Saeed', 'ADMIN');
+  await make('advisorA', 'Amr Hassan', 'ADVISOR');
+  await make('advisorB', 'Salma Fathy', 'ADVISOR');
+  await make('advisorC', 'Karim Nabil', 'ADVISOR');
+  await make('ali', 'Ali Tarek', 'STUDENT', { guc_student_id: '53-1004', student_type: 'ADVISING', assigned_advisor_id: u.advisorA._id });
+  await make('hana', 'Hana Mostafa', 'STUDENT', { guc_student_id: '53-1003', student_type: 'ADVISING', assigned_advisor_id: u.advisorB._id });
+  await make('omar', 'Omar Khaled', 'STUDENT', { guc_student_id: '52-1001', student_type: 'ADVISING', assigned_advisor_id: null });
+  await make('normal', 'Laila Mahmoud', 'STUDENT', { guc_student_id: '56-2001', student_type: 'NORMAL' });
+  // Raw inserts so each request keeps its own submission date.
+  await SlotChangeRequest.collection.insertMany([
+    row('A1', u.ali, 'APPROVED', 1, { replacement_slot_id: 'slot-2', replacement_slot: slot('T2', 'MONDAY'), response_note: 'Moved to T2.', decided_by: u.advisorA._id, decided_at: new Date() }),
+    row('A2', u.ali, 'PENDING', 5, { preference_note: 'Sunday or Monday please.' }),
+    row('A3', u.ali, 'PENDING', 2),
+    row('H1', u.hana, 'WITHDRAWN', 3),
+    row('H2', u.hana, 'REJECTED', 4),
+    row('O1', u.omar, 'PENDING', 6),
+    row('N1', u.normal, 'PENDING', 0), // not an advising student: never listed
+  ]);
+});
+test.after(async () => { await mongoose.disconnect(); await mongo.stop(); });
+
+test('Req 43: a login and the Advisor or Coordinator role are required', async () => {
+  assert.strictEqual((await get(null)).status, 401);
+  assert.strictEqual((await get(u.ali)).status, 403);
+  assert.strictEqual((await get(u.admin)).status, 403);
+});
+
+test('Req 43: an Advisor sees only the requests of their assigned advising students', async () => {
+  const a = await get(u.advisorA);
+  assert.strictEqual(a.status, 200);
+  assert.strictEqual(a.body.scope, 'ASSIGNED_STUDENTS');
+  assert.deepStrictEqual(numbers(a), ['SC-2026-A3', 'SC-2026-A2', 'SC-2026-A1'], 'pending first, then the newest');
+  assert.deepStrictEqual(a.body.counts, { PENDING: 2, APPROVED: 1, REJECTED: 0, WITHDRAWN: 0 });
+
+  assert.deepStrictEqual(numbers(await get(u.advisorB)), ['SC-2026-H1', 'SC-2026-H2']);
+
+  const none = await get(u.advisorC);
+  assert.strictEqual(none.status, 200);
+  assert.deepStrictEqual(none.body.requests, []);
+  assert.strictEqual(none.body.total, 0);
+});
+
+test('Req 43: a Coordinator sees every advising student\'s requests, and no normal student\'s', async () => {
+  const res = await get(u.coord);
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.body.scope, 'ALL_ADVISING_STUDENTS');
+  assert.deepStrictEqual(numbers(res), ['SC-2026-A3', 'SC-2026-A2', 'SC-2026-O1', 'SC-2026-A1', 'SC-2026-H1', 'SC-2026-H2']);
+  assert.deepStrictEqual(res.body.counts, { PENDING: 3, APPROVED: 1, REJECTED: 1, WITHDRAWN: 1 });
+  assert.strictEqual(res.body.requests.find((r) => r.requestNumber === 'SC-2026-O1').advisor, null, 'a student without an Advisor is still listed');
+});
+
+test('Req 43: each row carries the student, Advisor, course, component, current slot, note and status', async () => {
+  const [, a2, , a1] = (await get(u.coord)).body.requests;
+  assert.deepStrictEqual(a2.student, { id: u.ali._id, studentId: '53-1004', fullName: 'Ali Tarek', major: 'CS', currentSemester: 3 });
+  assert.deepStrictEqual(a2.advisor, { id: u.advisorA._id, fullName: 'Amr Hassan', email: 'advisora@guc.edu.eg' });
+  assert.deepStrictEqual(a2.course, { code: 'CSEN 301', name: 'Data Structures' });
+  assert.strictEqual(a2.componentType, 'TUTORIAL');
+  assert.deepStrictEqual(a2.currentSlot, { groupNumber: 'T1', day: 'SUNDAY', startTime: '08:15', endTime: '09:45', room: 'C6.01' });
+  assert.strictEqual(a2.preferenceNote, 'Sunday or Monday please.');
+  assert.strictEqual(a2.statusLabel, 'Pending');
+  assert.strictEqual(a2.replacementSlot, null);
+  assert.strictEqual(a1.statusLabel, 'Approved');
+  assert.strictEqual(a1.replacementSlot.groupNumber, 'T2');
+  assert.strictEqual(a1.responseNote, 'Moved to T2.');
+});
+
+test('Req 43: the list is paged', async () => {
+  const res = await get(u.coord, '?limit=4&page=2');
+  assert.deepStrictEqual(numbers(res), ['SC-2026-H1', 'SC-2026-H2']);
+  assert.strictEqual(res.body.total, 6);
+  assert.strictEqual(res.body.totalPages, 2);
+});
+
+test('Req 43: a reassigned student\'s requests move to the new Advisor', async () => {
+  await StudentProfile.updateOne({ _id: u.hana._id }, { assigned_advisor_id: u.advisorC._id });
+  assert.deepStrictEqual(numbers(await get(u.advisorB)), []);
+  assert.deepStrictEqual(numbers(await get(u.advisorC)), ['SC-2026-H1', 'SC-2026-H2']);
+});

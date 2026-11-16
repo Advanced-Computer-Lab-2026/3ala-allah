@@ -24,6 +24,7 @@
     "demo": "node scripts/demo.js",
     "seed:finance": "node --env-file-if-exists=.env seed/seedFinancialRecords.js",
     "test:finance": "node --test tests/extraHoursFinance.api.test.js",
+    "seed:slot-changes": "node --env-file-if-exists=.env seed/seedSlotChanges.js",
     "seed:graduation": "node --env-file-if-exists=.env seed/seedGraduation.js",
     "test:graduation": "node --test tests/exitExams.api.test.js tests/graduationRules.unit.test.js tests/graduationPlans.api.test.js"
   },

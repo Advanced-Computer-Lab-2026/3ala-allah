@@ -11,6 +11,7 @@ import { AdvisorExitExamsPage, ExitExamReviewPage } from './pages/GraduationPage
 import { AdvisorGraduationPlansPage } from './pages/GraduationPlanPages';
 import { CoordinatorPlansPage } from './pages/GraduationReviewPages';
 import { StudentGraduationPage } from './pages/StudentGraduationPage';
+import { SlotChangeRequestsPage } from './pages/SlotChangePages';
 import Profile from '../../components/Account/Profile';
 import Notifications from '../../components/Account/Notifications';
 import AdminUserManagement from '../../components/Account/AdminUserManagement';
@@ -42,6 +43,7 @@ function pagesFor(user) {
       return [...common,
         { path: '/students', label: 'Students', element: <StudentDirectoryPage role="COORDINATOR" /> },
         { path: '/advisors', label: 'Advisors', element: <AdvisorsPage /> },
+        { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="COORDINATOR" /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="COORDINATOR" /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
         { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
@@ -51,6 +53,7 @@ function pagesFor(user) {
     case 'ADVISOR':
       return [...common,
         { path: '/advising-students', label: 'Advising students', element: <AdvisorDirectoryPage /> },
+        { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="ADVISOR" /> },
         { path: '/graduation-plans', label: 'Graduation plans', element: <AdvisorGraduationPlansPage /> },
         { path: '/exit-exams', label: 'Exit exams', element: <AdvisorExitExamsPage /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADVISOR" /> },
