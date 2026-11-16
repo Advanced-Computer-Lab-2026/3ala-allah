@@ -13,6 +13,7 @@ import { AdvisorGraduationPlansPage } from './pages/GraduationPlanPages';
 import { CoordinatorPlansPage } from './pages/GraduationReviewPages';
 import { StudentGraduationPage } from './pages/StudentGraduationPage';
 import { SlotChangeRequestsPage } from './pages/SlotChangePages';
+import { PendingWorkPage } from './pages/DashboardPages';
 import Profile from '../../components/Account/Profile';
 import Notifications from '../../components/Account/Notifications';
 import AdminUserManagement from '../../components/Account/AdminUserManagement';
@@ -43,6 +44,7 @@ function pagesFor(user) {
       ];
     case 'COORDINATOR':
       return [...common,
+        { path: '/pending-work', label: 'Pending work', element: <PendingWorkPage /> },
         { path: '/students', label: 'Students', element: <StudentDirectoryPage role="COORDINATOR" /> },
         { path: '/advisors', label: 'Advisors', element: <AdvisorsPage /> },
         { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="COORDINATOR" /> },
