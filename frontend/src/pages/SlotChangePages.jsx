@@ -4,9 +4,10 @@
 //                            Req 44 search by student ID, student name or course code.
 //                            Req 45 filter by request status, Advisor, course and submission date.
 //                            Req 46 select a request from the results to open its details.
+//                            Req 47 compare the current slot with the alternatives, seats and clashes.
 import { useEffect, useRef, useState } from 'react';
 import {
-  Badge, Button, Card, Details, ErrorText, Loading, Page, Pager, StatusBadge, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
+  Alert, Badge, Button, Card, Details, ErrorText, Loading, Page, Pager, StatusBadge, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
 } from '../ui';
 
 const STATUS_TONE = { PENDING: 'amber', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'gray' };
@@ -53,6 +54,61 @@ const Section = ({ title, children }) => (
   </div>
 );
 
+const Seats = ({ slot }) => (
+  <>
+    <span className={slot.isFull ? 'font-medium text-error-text' : 'text-gray-900'}>{slot.isFull ? 'Full' : `${slot.remainingSeats} left`}</span>
+    <div className="text-xs text-gray-500">{slot.assignedCount} of {slot.maxCapacity} taken</div>
+  </>
+);
+
+const Clashes = ({ slot }) => (slot.clashes.length === 0
+  ? <span className="text-gray-500">No clash</span>
+  : (
+    <ul className="space-y-0.5">
+      {slot.clashes.map((c) => (
+        <li key={`${c.courseCode}${c.componentType}${c.groupNumber}`} className="text-warning-text">
+          {c.courseCode} {c.componentLabel.toLowerCase()} <span className="text-xs">· {c.startTime}–{c.endTime}</span>
+        </li>
+      ))}
+    </ul>
+  ));
+
+function Verdict({ slot, isCurrent }) {
+  if (isCurrent) return <Badge tone="primary">Current slot</Badge>;
+  if (slot.available) return <Badge tone="green">Available</Badge>;
+  if (slot.isFull && slot.clashes.length) return <Badge tone="red">Full · clash</Badge>;
+  return slot.isFull ? <Badge tone="red">No seats</Badge> : <Badge tone="amber">Timetable clash</Badge>;
+}
+
+/** Req 47: the student's current slot beside every other slot of the same component. */
+function SlotComparison({ id }) {
+  const { data, error, loading } = useApi(`/slot-change-requests/${id}/alternatives`);
+  if (loading && !data) return <Loading />;
+  if (error) return <ErrorText>{error}</ErrorText>;
+  if (!data) return null;
+  const rows = [data.currentSlot && { ...data.currentSlot, isCurrent: true }, ...data.alternatives].filter(Boolean);
+  const n = data.alternatives.length;
+  return (
+    <>
+      <p className="mb-2 text-sm text-gray-600">
+        {n === 0
+          ? `${data.course.code} has no other ${data.componentLabel.toLowerCase()} slot this term.`
+          : `${data.availableCount} of ${n} alternative ${data.componentLabel.toLowerCase()} slot${n === 1 ? '' : 's'} ${data.availableCount === 1 ? 'has' : 'have'} a free seat and no clash with the rest of the student's timetable.`}
+      </p>
+      {!data.hasSchedule && <Alert tone="warning">No stored schedule was found for this student, so timetable clashes could not be checked.</Alert>}
+      <Table rowKey={(g) => g.slotId} rows={rows} selectedKey={data.currentSlot?.slotId} empty="This offering has no slot of this component."
+        columns={[
+          { key: 'group', label: 'Group', className: 'whitespace-nowrap', render: (g) => `${data.componentLabel} ${g.groupNumber}` },
+          { key: 'time', label: 'Day and time', className: 'whitespace-nowrap', render: (g) => `${titleCase(g.day)} ${g.startTime}–${g.endTime}` },
+          { key: 'room', label: 'Room' },
+          { key: 'seats', label: 'Remaining seats', className: 'whitespace-nowrap', render: (g) => <Seats slot={g} /> },
+          { key: 'clashes', label: 'Timetable clashes', render: (g) => <Clashes slot={g} /> },
+          { key: 'verdict', label: '', render: (g) => <Verdict slot={g} isCurrent={g.isCurrent} /> },
+        ]} />
+    </>
+  );
+}
+
 /** Req 46: the request picked from the list, read-only. */
 function RequestDetails({ id, onClose }) {
   const { data, error, loading } = useApi(`/slot-change-requests/${id}`);
@@ -93,6 +149,13 @@ function RequestDetails({ id, onClose }) {
                 ]} />
               </Section>
             </div>
+            {r.status === 'PENDING' && (
+              <div className="mt-5 border-t border-gray-100 pt-4">
+                <Section title="Current slot and alternatives">
+                  <SlotComparison id={id} />
+                </Section>
+              </div>
+            )}
             <div className="mt-5 border-t border-gray-100 pt-4">
               <Section title="Response">
                 {r.status === 'PENDING' && <p className="text-sm text-gray-600">This request is waiting for an Advisor or Coordinator to approve or reject it.</p>}

@@ -1,6 +1,7 @@
 // End-to-end API tests for Req 43 (the Advisor / Coordinator list of advising-student slot-change requests)
 // Req 44 (searching it by student ID, student name or course code) and Req 45 (filtering it by status,
-// Advisor, course and submission date) and Req 46 (opening one request from the results).
+// Advisor, course and submission date) Req 46 (opening one request from the results)
+// and Req 47 (comparing the current slot with the alternatives, their remaining seats and timetable clashes).
 const test = require('node:test');
 const assert = require('node:assert');
 const mongoose = require('mongoose');
@@ -10,6 +11,8 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 const { createApp } = require('../app');
 const User = require('../models/User');
 const AcademicTerm = require('../models/AcademicTerm');
+const AdvisingSchedule = require('../models/AdvisingSchedule');
+const CourseOffering = require('../models/CourseOffering');
 const StudentProfile = require('../models/StudentProfile');
 const SlotChangeRequest = require('../models/SlotChangeRequest');
 const { createSessions } = require('./helpers/session');
@@ -52,6 +55,27 @@ test.before(async () => {
   await make('omar', 'Omar Khaled', 'STUDENT', { guc_student_id: '52-1001', student_type: 'ADVISING', assigned_advisor_id: null });
   await make('normal', 'Laila Mahmoud', 'STUDENT', { guc_student_id: '56-2001', student_type: 'NORMAL' });
   await AcademicTerm.collection.insertOne({ _id: 'term-1', name: 'Winter 2026/2027', academic_year: '2026/2027', season: 'WINTER' });
+  // Req 47: CSEN 301 has one lecture and five tutorial groups; MATH 301 has a lecture on Tuesday 10:00.
+  const group = (_id, type, group_number, day, start_time, end_time, max_capacity, assigned_count, room = 'C6.01') =>
+    ({ _id, type, group_number, day, start_time, end_time, room, max_capacity, assigned_count });
+  await CourseOffering.collection.insertMany([
+    { _id: 'off-1', term_id: 'term-1', course_code: 'CSEN 301', course_name: 'Data Structures', groups: [
+      group('lec-1', 'LECTURE', '1', 'SATURDAY', '08:15', '09:45', 120, 60, 'H1'),
+      group('slot-4', 'TUTORIAL', 'T4', 'WEDNESDAY', '10:00', '11:30', 30, 25),
+      group('slot-1', 'TUTORIAL', 'T1', 'SUNDAY', '08:15', '09:45', 30, 10),
+      group('slot-2', 'TUTORIAL', 'T2', 'MONDAY', '08:15', '09:45', 30, 30),
+      group('slot-3', 'TUTORIAL', 'T3', 'TUESDAY', '10:30', '12:00', 30, 29),
+      group('slot-5', 'TUTORIAL', 'T5', 'SUNDAY', '08:15', '09:45', 30, 0, 'C6.02'),
+      group('slot-6', 'TUTORIAL', 'T6', 'SATURDAY', '09:00', '10:30', 30, 30),
+    ] },
+    { _id: 'off-2', term_id: 'term-1', course_code: 'MATH 301', course_name: 'Mathematics III', groups: [
+      group('m-1', 'LECTURE', '1', 'TUESDAY', '10:00', '11:30', 120, 40, 'H2'),
+    ] },
+  ]);
+  await AdvisingSchedule.collection.insertOne({ _id: 'sched-ali', student_id: u.ali._id, term_id: 'term-1', created_at: new Date(), entries: [
+    { _id: 'e1', offering_id: 'off-1', course_code: 'CSEN 301', course_name: 'Data Structures', slot_ids: ['lec-1', 'slot-1'] },
+    { _id: 'e2', offering_id: 'off-2', course_code: 'MATH 301', course_name: 'Mathematics III', slot_ids: ['m-1'] },
+  ] });
   // Raw inserts so each request keeps its own submission date.
   await SlotChangeRequest.collection.insertMany([
     row('A1', u.ali, 'APPROVED', 1, { term_id: 'term-1', replacement_slot_id: 'slot-2', replacement_slot: slot('T2', 'MONDAY'), response_note: 'Moved to T2.', decided_by: u.advisorA._id, decided_at: new Date() }),
@@ -250,6 +274,68 @@ test('Req 46: only requests the viewer may list can be opened', async () => {
   assert.strictEqual((await get(u.coord, '/req-O1')).status, 200);
   assert.strictEqual((await get(u.coord, '/req-N1')).status, 404, 'a normal student\'s row is not an advising request');
   assert.strictEqual((await get(u.coord, '/no-such-request')).status, 404);
+});
+
+test('Req 47: the current slot is compared with every other slot of the same component', async () => {
+  const res = await get(u.advisorA, '/req-A2/alternatives');
+  assert.strictEqual(res.status, 200);
+  const c = res.body;
+  assert.deepStrictEqual(c.course, { code: 'CSEN 301', name: 'Data Structures' });
+  assert.strictEqual(c.componentLabel, 'Tutorial');
+  assert.strictEqual(c.hasSchedule, true);
+  assert.strictEqual(c.currentSlot.slotId, 'slot-1');
+  assert.strictEqual(c.currentSlot.groupNumber, 'T1');
+  assert.strictEqual(c.currentSlot.remainingSeats, 20);
+  assert.deepStrictEqual(c.currentSlot.clashes, []);
+  assert.deepStrictEqual(c.alternatives.map((a) => a.groupNumber), ['T6', 'T5', 'T2', 'T3', 'T4'], 'in timetable order, without the current slot or the lecture');
+});
+
+test('Req 47: each alternative shows its remaining seats and the lessons it clashes with', async () => {
+  const { alternatives, availableCount } = (await get(u.coord, '/req-A2/alternatives')).body;
+  const by = Object.fromEntries(alternatives.map((a) => [a.groupNumber, a]));
+
+  assert.deepStrictEqual([by.T4.maxCapacity, by.T4.assignedCount, by.T4.remainingSeats, by.T4.isFull], [30, 25, 5, false]);
+  assert.deepStrictEqual(by.T4.clashes, []);
+  assert.strictEqual(by.T4.available, true);
+
+  assert.deepStrictEqual([by.T2.remainingSeats, by.T2.isFull, by.T2.available], [0, true, false], 'full');
+  assert.deepStrictEqual(by.T2.clashes, []);
+
+  assert.strictEqual(by.T3.remainingSeats, 1);
+  assert.deepStrictEqual(by.T3.clashes, [{ courseCode: 'MATH 301', courseName: 'Mathematics III', componentType: 'LECTURE', componentLabel: 'Lecture',
+    groupNumber: '1', day: 'TUESDAY', startTime: '10:00', endTime: '11:30', room: 'H2' }], 'a partial overlap with another course');
+  assert.strictEqual(by.T3.available, false);
+
+  assert.deepStrictEqual(by.T5.clashes, [], 'the slot being given up is not a clash');
+  assert.strictEqual(by.T5.available, true);
+
+  assert.deepStrictEqual(by.T6.clashes.map((x) => `${x.courseCode} ${x.componentLabel}`), ['CSEN 301 Lecture'], 'the same course\'s lecture counts');
+  assert.deepStrictEqual([by.T6.isFull, by.T6.available], [true, false]);
+  assert.strictEqual(availableCount, 2);
+});
+
+test('Req 47: seats are read live, and a student without a stored schedule still gets the seats', async () => {
+  await CourseOffering.updateOne({ _id: 'off-1', 'groups._id': 'slot-4' }, { $set: { 'groups.$.assigned_count': 30 } });
+  const full = (await get(u.coord, '/req-A2/alternatives')).body.alternatives.find((a) => a.groupNumber === 'T4');
+  assert.deepStrictEqual([full.remainingSeats, full.available], [0, false]);
+  await CourseOffering.updateOne({ _id: 'off-1', 'groups._id': 'slot-4' }, { $set: { 'groups.$.assigned_count': 25 } });
+
+  const hana = (await get(u.coord, '/req-H2/alternatives')).body;
+  assert.strictEqual(hana.hasSchedule, false);
+  assert.strictEqual(hana.currentSlot.slotId, 'slot-1', 'falls back to the slot named in the request');
+  assert.strictEqual(hana.alternatives.length, 5);
+  assert.ok(hana.alternatives.every((a) => a.clashes.length === 0));
+});
+
+test('Req 47: the comparison follows the same access rules as the request', async () => {
+  assert.strictEqual((await get(null, '/req-A2/alternatives')).status, 401);
+  assert.strictEqual((await get(u.ali, '/req-A2/alternatives')).status, 403);
+  assert.strictEqual((await get(u.advisorB, '/req-A2/alternatives')).status, 403);
+  assert.strictEqual((await get(u.coord, '/no-such-request/alternatives')).status, 404);
+  assert.strictEqual((await get(u.coord, '/req-O1/alternatives')).status, 200);
+  await SlotChangeRequest.collection.updateOne({ _id: 'req-O1' }, { $set: { offering_id: 'gone' } });
+  assert.strictEqual((await get(u.coord, '/req-O1/alternatives')).status, 404, 'the offering was deleted');
+  await SlotChangeRequest.collection.updateOne({ _id: 'req-O1' }, { $set: { offering_id: 'off-1' } });
 });
 
 test('Req 43: a reassigned student\'s requests move to the new Advisor', async () => {

@@ -1,6 +1,8 @@
 // Req 43: the list of advising-student slot-change requests for an Advisor or a Coordinator.
 // Req 44: the same list searched by student ID, student name or course code (?q=).
 // Req 46: one request opened from that list, with the student's and the response's full details (details()).
+// Req 47: the student's current slot beside the other slots of that component, with remaining seats and
+//         timetable clashes (compare()).
 // Req 45: filtered by request status, Advisor, course and submission date (?status=&advisorId=&course=&from=&to=).
 //   Advisor      -> requests of the advising students currently assigned to them
 //   Coordinator  -> every advising student's requests
@@ -11,6 +13,9 @@ const { SLOT_CHANGE_STATUSES } = require('../models/SlotChangeRequest');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
 const AcademicTerm = require('../models/AcademicTerm');
+const AdvisingSchedule = require('../models/AdvisingSchedule');
+const CourseOffering = require('../models/CourseOffering');
+const { remainingOf, groupsOverlap, byWeek } = require('./offeringRules');
 const { HttpError } = require('./httpError');
 
 const STATUS_LABEL = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
@@ -148,11 +153,8 @@ async function listForStaff(viewer, query = {}) {
   };
 }
 
-/**
- * Req 46: one request with everything staff need to read it. The same visibility rule as the list:
- * a Coordinator may open any advising student's request, an Advisor only their assigned students'.
- */
-async function details(viewer, id) {
+/** The request and its student, or 404 / 403 when the viewer may not open it. */
+async function loadVisible(viewer, id) {
   const r = await SlotChangeRequest.findById(String(id)).lean();
   const profile = r && await StudentProfile.findById(r.student_id)
     .select('guc_student_id student_type major current_semester academic_standing assigned_advisor_id workflow_status').lean();
@@ -160,6 +162,15 @@ async function details(viewer, id) {
   if (viewer.role === 'ADVISOR' && profile.assigned_advisor_id !== viewer._id) {
     throw new HttpError(403, 'You can only open slot-change requests of your assigned advising students.');
   }
+  return { r, profile };
+}
+
+/**
+ * Req 46: one request with everything staff need to read it. The same visibility rule as the list:
+ * a Coordinator may open any advising student's request, an Advisor only their assigned students'.
+ */
+async function details(viewer, id) {
+  const { r, profile } = await loadVisible(viewer, id);
 
   const ids = [r.student_id, profile.assigned_advisor_id, r.decided_by].filter(Boolean);
   const [userRows, term] = await Promise.all([
@@ -184,4 +195,67 @@ async function details(viewer, id) {
   };
 }
 
-module.exports = { STATUS_LABEL, COMPONENT_LABEL, presentRequest, listForStaff, details };
+/** The student's schedule for the request: the one it was made on, else that term's, else the newest. */
+async function scheduleFor(r) {
+  const byId = r.schedule_id ? await AdvisingSchedule.findById(r.schedule_id).lean() : null;
+  if (byId) return byId;
+  const rows = await AdvisingSchedule.find({ student_id: r.student_id }).sort({ created_at: -1 }).lean();
+  return rows.find((s) => s.term_id === r.term_id) ?? rows[0] ?? null;
+}
+
+/**
+ * Req 47: compares the slot the student has now with every other slot of the same course and component.
+ * For each slot: its remaining seats (calculated, never stored) and the lessons of the student's own
+ * timetable it would clash with. The slot being replaced is left out of the clash check, because the
+ * student gives it up. An alternative is `available` when it has a seat and no clash.
+ * Everything is read live, so a seat taken a moment ago already shows here.
+ */
+async function compare(viewer, id) {
+  const { r } = await loadVisible(viewer, id);
+  const [offering, schedule] = await Promise.all([CourseOffering.findById(r.offering_id).lean(), scheduleFor(r)]);
+  if (!offering) throw new HttpError(404, `The ${r.course_code} offering of this request no longer exists.`);
+
+  const sameType = (offering.groups || []).filter((g) => g.type === r.component_type);
+  const entry = schedule?.entries.find((e) => e.offering_id === r.offering_id);
+  // The slot of this component the student holds today (after an approval that is the replacement slot).
+  const current = sameType.find((g) => entry?.slot_ids.includes(g._id)) ?? sameType.find((g) => g._id === r.current_slot_id) ?? null;
+
+  // The rest of the student's week: every other lesson in their schedule.
+  const others = [];
+  if (schedule) {
+    const offerings = new Map((await CourseOffering.find({ _id: { $in: schedule.entries.map((e) => e.offering_id) } }).lean()).map((o) => [o._id, o]));
+    for (const e of schedule.entries) {
+      for (const g of offerings.get(e.offering_id)?.groups ?? []) {
+        if (e.slot_ids.includes(g._id) && g._id !== current?._id) others.push({ ...g, course_code: e.course_code, course_name: e.course_name ?? null });
+      }
+    }
+  }
+
+  const present = (g) => {
+    const clashes = others.filter((o) => groupsOverlap(g, o)).sort(byWeek).map((o) => ({
+      courseCode: o.course_code, courseName: o.course_name, componentType: o.type, componentLabel: COMPONENT_LABEL[o.type] ?? o.type,
+      groupNumber: o.group_number, day: o.day, startTime: o.start_time, endTime: o.end_time, room: o.room,
+    }));
+    const remainingSeats = remainingOf(g);
+    return {
+      slotId: g._id, groupNumber: g.group_number, day: g.day, startTime: g.start_time, endTime: g.end_time, room: g.room,
+      maxCapacity: g.max_capacity, assignedCount: g.assigned_count ?? 0, remainingSeats, isFull: remainingSeats <= 0,
+      clashes, available: remainingSeats > 0 && clashes.length === 0,
+    };
+  };
+  const alternatives = sameType.filter((g) => g._id !== current?._id).sort(byWeek).map(present);
+
+  return {
+    requestId: r._id,
+    status: r.status,
+    course: { code: r.course_code, name: r.course_name ?? null },
+    componentType: r.component_type,
+    componentLabel: COMPONENT_LABEL[r.component_type] ?? r.component_type,
+    hasSchedule: Boolean(schedule),
+    currentSlot: current ? present(current) : null,
+    alternatives,
+    availableCount: alternatives.filter((a) => a.available).length,
+  };
+}
+
+module.exports = { STATUS_LABEL, COMPONENT_LABEL, presentRequest, listForStaff, details, compare };
