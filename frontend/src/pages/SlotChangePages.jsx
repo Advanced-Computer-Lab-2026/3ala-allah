@@ -3,8 +3,11 @@
 //                            a Coordinator sees every advising student's requests.
 //                            Req 44 search by student ID, student name or course code.
 //                            Req 45 filter by request status, Advisor, course and submission date.
-import { useState } from 'react';
-import { Badge, Button, Card, ErrorText, Loading, Page, Pager, Table, fmtDate, inputClass, titleCase, useApi } from '../ui';
+//                            Req 46 select a request from the results to open its details.
+import { useEffect, useRef, useState } from 'react';
+import {
+  Badge, Button, Card, Details, ErrorText, Loading, Page, Pager, StatusBadge, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
+} from '../ui';
 
 const STATUS_TONE = { PENDING: 'amber', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'gray' };
 const STATUSES = [['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected'], ['WITHDRAWN', 'Withdrawn']];
@@ -39,6 +42,77 @@ function StatusSummary({ counts, value, onChange }) {
   );
 }
 
+const slotText = (slot) => (slot
+  ? [slot.day && `${titleCase(slot.day)}${slot.startTime && slot.endTime ? ` ${slot.startTime}–${slot.endTime}` : ''}`, slot.groupNumber && `Group ${slot.groupNumber}`, slot.room].filter(Boolean).join(' · ')
+  : null);
+
+const Section = ({ title, children }) => (
+  <div>
+    <h3 className="mb-2 text-sm font-semibold text-gray-700">{title}</h3>
+    {children}
+  </div>
+);
+
+/** Req 46: the request picked from the list, read-only. */
+function RequestDetails({ id, onClose }) {
+  const { data, error, loading } = useApi(`/slot-change-requests/${id}`);
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [id]);
+  const r = data?.request;
+
+  return (
+    <div ref={ref} className="scroll-mt-28">
+      <Card title={r ? `Slot-change request · ${r.student.fullName} (${r.student.studentId ?? '—'})` : 'Slot-change request'}
+        actions={<Button variant="ghost" onClick={onClose}>Close</Button>}>
+        {loading && !data && <Loading />}
+        <ErrorText>{error}</ErrorText>
+        {r && (
+          <>
+            <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
+              <Section title="Request">
+                <Details rows={[
+                  ['Request', <span key="n" className="font-mono text-xs">{r.requestNumber}</span>],
+                  ['Status', <Badge key="s" tone={STATUS_TONE[r.status]}>{r.statusLabel}</Badge>],
+                  ['Submitted', fmtDateTime(r.submittedAt)],
+                  ['Term', r.term?.name],
+                  ['Course', `${r.course.code}${r.course.name ? ` · ${r.course.name}` : ''}`],
+                  ['Component', r.componentLabel],
+                  ['Current slot', slotText(r.currentSlot)],
+                  ['Preference note', r.preferenceNote ?? <span key="p" className="text-gray-400">None given</span>],
+                ]} />
+              </Section>
+              <Section title="Student">
+                <Details rows={[
+                  ['Name', r.student.fullName],
+                  ['Student ID', r.student.studentId],
+                  ['GUC email', r.student.email],
+                  ['Major', [r.student.major, r.student.currentSemester && `semester ${r.student.currentSemester}`].filter(Boolean).join(' · ') || null],
+                  ['Academic standing', r.student.academicStanding],
+                  r.student.workflowStatus && ['Schedule status', <StatusBadge key="w" status={r.student.workflowStatus} />],
+                  ['Advisor', r.advisor ? `${r.advisor.fullName} (${r.advisor.email})` : 'Not assigned'],
+                ]} />
+              </Section>
+            </div>
+            <div className="mt-5 border-t border-gray-100 pt-4">
+              <Section title="Response">
+                {r.status === 'PENDING' && <p className="text-sm text-gray-600">This request is waiting for an Advisor or Coordinator to approve or reject it.</p>}
+                {r.status === 'WITHDRAWN' && <p className="text-sm text-gray-600">The student withdrew this request{r.withdrawnAt ? ` on ${fmtDateTime(r.withdrawnAt)}` : ''}. No response is needed.</p>}
+                {(r.status === 'APPROVED' || r.status === 'REJECTED') && (
+                  <Details rows={[
+                    ['Decision', `${r.statusLabel}${r.decidedAt ? ` on ${fmtDateTime(r.decidedAt)}` : ''}${r.decidedBy ? ` by ${r.decidedBy.fullName}` : ''}`],
+                    r.status === 'APPROVED' && ['Replacement slot', slotText(r.replacementSlot)],
+                    ['Response note', r.responseNote ?? <span key="rn" className="text-gray-400">None given</span>],
+                  ]} />
+                )}
+              </Section>
+            </div>
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 const NO_FILTERS = { status: '', advisorId: '', course: '', from: '', to: '' };
 
 /** Req 43, 44 and 45. `role` is ADVISOR or COORDINATOR; the server decides which requests each may see. */
@@ -47,6 +121,7 @@ export function SlotChangeRequestsPage({ role }) {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState(NO_FILTERS);
+  const [open, setOpen] = useState(null); // id of the request whose details are shown
   const params = { ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), q: q || undefined, page, limit: 20 };
   const list = useApi('/slot-change-requests', params);
   const clear = () => { setSearch(''); setQ(''); setPage(1); };
@@ -65,13 +140,14 @@ export function SlotChangeRequestsPage({ role }) {
     { key: 'currentSlot', label: 'Current slot', render: (r) => <Slot slot={r.currentSlot} /> },
     { key: 'preferenceNote', label: 'Preference note', className: 'min-w-[120px] max-w-[200px] text-xs text-gray-600', render: (r) => r.preferenceNote ?? <span className="text-gray-400">—</span> },
     { key: 'status', label: 'Status', render: (r) => <Badge tone={STATUS_TONE[r.status]}>{r.statusLabel}</Badge> },
+    { key: 'open', label: '', render: () => <span className="text-xs font-medium text-primary-700">View</span> },
   ].filter(Boolean);
 
   return (
     <Page title="Slot-change requests"
       subtitle={isCoordinator
-        ? 'Every advising student\'s request to change one lecture, tutorial or lab slot of their schedule. Pending requests are listed first.'
-        : 'Requests from your assigned advising students to change one lecture, tutorial or lab slot of their schedule. Pending requests are listed first.'}>
+        ? 'Every advising student\'s request to change one lecture, tutorial or lab slot of their schedule. Pending requests are listed first. Select a request to open its details.'
+        : 'Requests from your assigned advising students to change one lecture, tutorial or lab slot of their schedule. Pending requests are listed first. Select a request to open its details.'}>
       <Card>
         <form className="mb-3 flex flex-wrap gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setQ(search.trim()); setPage(1); }}>
           <input type="search" className={`${inputClass} min-w-[260px] flex-1`} value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)}
@@ -103,13 +179,14 @@ export function SlotChangeRequestsPage({ role }) {
           <Button variant="ghost" disabled={!filtered && !q} onClick={() => { setFilters(NO_FILTERS); clear(); }}>Reset</Button>
         </div>
       </Card>
+      {open && <RequestDetails key={open} id={open} onClose={() => setOpen(null)} />}
       <ErrorText>{list.error}</ErrorText>
       {list.loading && !list.data ? <Loading /> : list.data && (
         <>
           <StatusSummary counts={list.data.counts} value={filters.status} onChange={set('status')} />
           <Card>
             {q && <p className="mb-3 text-sm text-gray-600">{list.data.total} request{list.data.total === 1 ? '' : 's'} matching <span className="font-medium text-gray-900">“{q}”</span></p>}
-            <Table rowKey={(r) => r.id} rows={list.data.requests} columns={columns}
+            <Table rowKey={(r) => r.id} rows={list.data.requests} columns={columns} selectedKey={open} onRowClick={(r) => setOpen(r.id)}
               empty={filtered ? 'No slot-change request matches your search or filters.'
                 : q ? 'No slot-change request matches your search. Try a student ID, a student name or a course code.' : isCoordinator ? 'No advising student has submitted a slot-change request yet.' : 'None of your assigned advising students has submitted a slot-change request yet.'} />
             <Pager page={list.data.page} totalPages={list.data.totalPages} total={list.data.total} onPage={setPage} />

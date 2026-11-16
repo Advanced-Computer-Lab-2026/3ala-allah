@@ -1,5 +1,6 @@
 // Req 43: the list of advising-student slot-change requests for an Advisor or a Coordinator.
 // Req 44: the same list searched by student ID, student name or course code (?q=).
+// Req 46: one request opened from that list, with the student's and the response's full details (details()).
 // Req 45: filtered by request status, Advisor, course and submission date (?status=&advisorId=&course=&from=&to=).
 //   Advisor      -> requests of the advising students currently assigned to them
 //   Coordinator  -> every advising student's requests
@@ -9,6 +10,7 @@ const SlotChangeRequest = require('../models/SlotChangeRequest');
 const { SLOT_CHANGE_STATUSES } = require('../models/SlotChangeRequest');
 const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
+const AcademicTerm = require('../models/AcademicTerm');
 const { HttpError } = require('./httpError');
 
 const STATUS_LABEL = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn' };
@@ -146,4 +148,40 @@ async function listForStaff(viewer, query = {}) {
   };
 }
 
-module.exports = { STATUS_LABEL, COMPONENT_LABEL, presentRequest, listForStaff };
+/**
+ * Req 46: one request with everything staff need to read it. The same visibility rule as the list:
+ * a Coordinator may open any advising student's request, an Advisor only their assigned students'.
+ */
+async function details(viewer, id) {
+  const r = await SlotChangeRequest.findById(String(id)).lean();
+  const profile = r && await StudentProfile.findById(r.student_id)
+    .select('guc_student_id student_type major current_semester academic_standing assigned_advisor_id workflow_status').lean();
+  if (!r || !profile || profile.student_type !== 'ADVISING') throw new HttpError(404, 'Slot-change request not found.');
+  if (viewer.role === 'ADVISOR' && profile.assigned_advisor_id !== viewer._id) {
+    throw new HttpError(403, 'You can only open slot-change requests of your assigned advising students.');
+  }
+
+  const ids = [r.student_id, profile.assigned_advisor_id, r.decided_by].filter(Boolean);
+  const [userRows, term] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select('full_name guc_email role').lean(),
+    r.term_id ? AcademicTerm.findById(r.term_id).select('name').lean() : null,
+  ]);
+  const users = new Map(userRows.map((u) => [u._id, u]));
+  const base = presentRequest(r, { profiles: new Map([[profile._id, profile]]), users });
+  const decider = r.decided_by ? users.get(r.decided_by) : null;
+  return {
+    ...base,
+    student: {
+      ...base.student,
+      email: users.get(r.student_id)?.guc_email ?? null,
+      academicStanding: profile.academic_standing ?? null,
+      workflowStatus: profile.workflow_status ?? null,
+    },
+    term: term ? { id: term._id, name: term.name } : null,
+    decidedBy: decider ? { id: decider._id, fullName: decider.full_name, role: decider.role } : null,
+    withdrawnAt: r.withdrawn_at ?? null,
+    updatedAt: r.updated_at ?? null,
+  };
+}
+
+module.exports = { STATUS_LABEL, COMPONENT_LABEL, presentRequest, listForStaff, details };

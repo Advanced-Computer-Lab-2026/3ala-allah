@@ -1,6 +1,6 @@
 // End-to-end API tests for Req 43 (the Advisor / Coordinator list of advising-student slot-change requests)
 // Req 44 (searching it by student ID, student name or course code) and Req 45 (filtering it by status,
-// Advisor, course and submission date).
+// Advisor, course and submission date) and Req 46 (opening one request from the results).
 const test = require('node:test');
 const assert = require('node:assert');
 const mongoose = require('mongoose');
@@ -9,6 +9,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 
 const { createApp } = require('../app');
 const User = require('../models/User');
+const AcademicTerm = require('../models/AcademicTerm');
 const StudentProfile = require('../models/StudentProfile');
 const SlotChangeRequest = require('../models/SlotChangeRequest');
 const { createSessions } = require('./helpers/session');
@@ -50,9 +51,10 @@ test.before(async () => {
   await make('hana', 'Hana Mostafa', 'STUDENT', { guc_student_id: '53-1003', student_type: 'ADVISING', assigned_advisor_id: u.advisorB._id });
   await make('omar', 'Omar Khaled', 'STUDENT', { guc_student_id: '52-1001', student_type: 'ADVISING', assigned_advisor_id: null });
   await make('normal', 'Laila Mahmoud', 'STUDENT', { guc_student_id: '56-2001', student_type: 'NORMAL' });
+  await AcademicTerm.collection.insertOne({ _id: 'term-1', name: 'Winter 2026/2027', academic_year: '2026/2027', season: 'WINTER' });
   // Raw inserts so each request keeps its own submission date.
   await SlotChangeRequest.collection.insertMany([
-    row('A1', u.ali, 'APPROVED', 1, { replacement_slot_id: 'slot-2', replacement_slot: slot('T2', 'MONDAY'), response_note: 'Moved to T2.', decided_by: u.advisorA._id, decided_at: new Date() }),
+    row('A1', u.ali, 'APPROVED', 1, { term_id: 'term-1', replacement_slot_id: 'slot-2', replacement_slot: slot('T2', 'MONDAY'), response_note: 'Moved to T2.', decided_by: u.advisorA._id, decided_at: new Date() }),
     row('A2', u.ali, 'PENDING', 5, { preference_note: 'Sunday or Monday please.' }),
     row('A3', u.ali, 'PENDING', 2),
     row('H1', u.hana, 'WITHDRAWN', 3),
@@ -210,6 +212,44 @@ test('Req 45: the response lists the Advisors and courses to filter by', async (
   const advisor = (await get(u.advisorA)).body.filterOptions;
   assert.deepStrictEqual(advisor.advisors.map((o) => o.label), ['Amr Hassan']);
   assert.deepStrictEqual(advisor.courses.map((o) => o.value), ['CSEN 301']);
+});
+
+test('Req 46: a request picked from search or filter results opens with its full details', async () => {
+  const [picked] = (await get(u.coord, '?status=APPROVED&q=ali')).body.requests;
+  const res = await get(u.coord, `/${picked.id}`);
+  assert.strictEqual(res.status, 200);
+  const r = res.body.request;
+  assert.strictEqual(r.requestNumber, 'SC-2026-A1');
+  assert.strictEqual(r.statusLabel, 'Approved');
+  assert.deepStrictEqual(r.student, { id: u.ali._id, studentId: '53-1004', fullName: 'Ali Tarek', major: 'CS', currentSemester: 3,
+    email: 'ali@student.guc.edu.eg', academicStanding: 'Good Academic Standing', workflowStatus: null });
+  assert.strictEqual(r.advisor.fullName, 'Amr Hassan');
+  assert.deepStrictEqual(r.course, { code: 'CSEN 301', name: 'Data Structures' });
+  assert.strictEqual(r.componentLabel, 'Tutorial');
+  assert.deepStrictEqual(r.term, { id: 'term-1', name: 'Winter 2026/2027' });
+  assert.strictEqual(r.currentSlot.groupNumber, 'T1');
+  assert.strictEqual(r.replacementSlot.groupNumber, 'T2');
+  assert.strictEqual(r.responseNote, 'Moved to T2.');
+  assert.deepStrictEqual(r.decidedBy, { id: u.advisorA._id, fullName: 'Amr Hassan', role: 'ADVISOR' });
+  assert.ok(r.decidedAt);
+
+  const pending = (await get(u.advisorA, '/req-A2')).body.request;
+  assert.strictEqual(pending.preferenceNote, 'Sunday or Monday please.');
+  assert.strictEqual(pending.decidedBy, null);
+  assert.strictEqual(pending.replacementSlot, null);
+  assert.strictEqual(pending.term, null);
+});
+
+test('Req 46: only requests the viewer may list can be opened', async () => {
+  assert.strictEqual((await get(null, '/req-A1')).status, 401);
+  assert.strictEqual((await get(u.ali, '/req-A1')).status, 403);
+  assert.strictEqual((await get(u.admin, '/req-A1')).status, 403);
+  assert.strictEqual((await get(u.advisorA, '/req-A1')).status, 200);
+  assert.strictEqual((await get(u.advisorB, '/req-A1')).status, 403, 'another Advisor\'s student');
+  assert.strictEqual((await get(u.advisorA, '/req-O1')).status, 403, 'a student without an Advisor');
+  assert.strictEqual((await get(u.coord, '/req-O1')).status, 200);
+  assert.strictEqual((await get(u.coord, '/req-N1')).status, 404, 'a normal student\'s row is not an advising request');
+  assert.strictEqual((await get(u.coord, '/no-such-request')).status, 404);
 });
 
 test('Req 43: a reassigned student\'s requests move to the new Advisor', async () => {
