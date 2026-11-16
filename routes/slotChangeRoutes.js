@@ -1,5 +1,6 @@
 // Advising-student slot-change requests. Mounted at /api/slot-change-requests.
-//   Advisor / Coordinator  GET /?page=&limit=   the list (Advisor: assigned students only)   Req 43
+//   Advisor / Coordinator  GET /?q=&page=&limit=   the list (Advisor: assigned students only)   Req 43
+//                          q searches student ID, student name or course code               Req 44
 const express = require('express');
 const { protect, requireRole } = require('../middleware/auth');
 const { handleErrors } = require('../services/httpError');

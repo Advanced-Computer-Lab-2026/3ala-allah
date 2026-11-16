@@ -1,4 +1,5 @@
 // Req 43: the list of advising-student slot-change requests for an Advisor or a Coordinator.
+// Req 44: the same list searched by student ID, student name or course code (?q=).
 //   Advisor      -> requests of the advising students currently assigned to them
 //   Coordinator  -> every advising student's requests
 // Who a student's Advisor is comes from student_profiles.assigned_advisor_id at read time, so a reassigned
@@ -43,9 +44,17 @@ function presentRequest(r, { profiles, users }) {
   };
 }
 
+// Search text is compared without case, and without spaces or dashes for IDs and course codes, so
+// "csen301" finds CSEN 301 and "531004" finds 53-1004.
+const fold = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+const compact = (v) => fold(v).replace(/[\s-]/g, '');
+const MAX_SEARCH = 100;
+
 /**
  * Req 43. `viewer` is the signed-in Advisor or Coordinator. Pending requests come first (they need an answer),
  * then the newest. Returns one page plus a count per status over everything the viewer may see.
+ * Req 44: `query.q` keeps only the requests whose student ID, student name or course code contains it;
+ * the counts then describe the matches.
  */
 async function listForStaff(viewer, query = {}) {
   const scope = { student_type: 'ADVISING' };
@@ -54,7 +63,17 @@ async function listForStaff(viewer, query = {}) {
     .select('guc_student_id major current_semester assigned_advisor_id').lean();
   const profiles = new Map(profileRows.map((p) => [p._id, p]));
 
-  const rows = await SlotChangeRequest.find({ student_id: { $in: [...profiles.keys()] } }).sort({ created_at: -1 }).lean();
+  let rows = await SlotChangeRequest.find({ student_id: { $in: [...profiles.keys()] } }).sort({ created_at: -1 }).lean();
+
+  const q = String(query.q ?? '').trim().slice(0, MAX_SEARCH);
+  if (q) {
+    const text = fold(q);
+    const tight = compact(q);
+    const studentIds = [...new Set(rows.map((r) => r.student_id))];
+    const names = new Map((await User.find({ _id: { $in: studentIds } }).select('full_name').lean()).map((u) => [u._id, u.full_name]));
+    rows = rows.filter((r) => fold(names.get(r.student_id)).includes(text)
+      || (tight && (compact(profiles.get(r.student_id)?.guc_student_id).includes(tight) || compact(r.course_code).includes(tight))));
+  }
   rows.sort((a, b) => (b.status === 'PENDING') - (a.status === 'PENDING')); // stable: keeps newest first inside each part
 
   const counts = Object.fromEntries(SLOT_CHANGE_STATUSES.map((s) => [s, 0]));
@@ -77,7 +96,7 @@ async function listForStaff(viewer, query = {}) {
   return {
     scope: viewer.role === 'ADVISOR' ? 'ASSIGNED_STUDENTS' : 'ALL_ADVISING_STUDENTS',
     requests: pageRows.map((r) => presentRequest(r, { profiles, users })),
-    total, page, totalPages, counts,
+    q, total, page, totalPages, counts,
   };
 }
 

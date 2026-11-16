@@ -1,4 +1,5 @@
-// End-to-end API tests for Req 43: the Advisor / Coordinator list of advising-student slot-change requests.
+// End-to-end API tests for Req 43 (the Advisor / Coordinator list of advising-student slot-change requests)
+// and Req 44 (searching it by student ID, student name or course code).
 const test = require('node:test');
 const assert = require('node:assert');
 const mongoose = require('mongoose');
@@ -55,7 +56,7 @@ test.before(async () => {
     row('A3', u.ali, 'PENDING', 2),
     row('H1', u.hana, 'WITHDRAWN', 3),
     row('H2', u.hana, 'REJECTED', 4),
-    row('O1', u.omar, 'PENDING', 6),
+    row('O1', u.omar, 'PENDING', 6, { course_code: 'MATH 301', course_name: 'Mathematics III' }),
     row('N1', u.normal, 'PENDING', 0), // not an advising student: never listed
   ]);
 });
@@ -111,6 +112,47 @@ test('Req 43: the list is paged', async () => {
   assert.deepStrictEqual(numbers(res), ['SC-2026-H1', 'SC-2026-H2']);
   assert.strictEqual(res.body.total, 6);
   assert.strictEqual(res.body.totalPages, 2);
+});
+
+const search = (user, q) => get(user, `?q=${encodeURIComponent(q)}`);
+
+test('Req 44: search by student ID, with or without the dash', async () => {
+  const res = await search(u.coord, '53-1003');
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(numbers(res), ['SC-2026-H1', 'SC-2026-H2']);
+  assert.strictEqual(res.body.total, 2);
+  assert.deepStrictEqual(res.body.counts, { PENDING: 0, APPROVED: 0, REJECTED: 1, WITHDRAWN: 1 }, 'the counts describe the matches');
+  assert.deepStrictEqual(numbers(await search(u.coord, '531003')), ['SC-2026-H1', 'SC-2026-H2']);
+  assert.deepStrictEqual(numbers(await search(u.coord, '52-')), ['SC-2026-O1'], 'part of an ID is enough');
+});
+
+test('Req 44: search by student name, in any letter case', async () => {
+  assert.deepStrictEqual(numbers(await search(u.coord, 'ali tarek')), ['SC-2026-A3', 'SC-2026-A2', 'SC-2026-A1']);
+  assert.deepStrictEqual(numbers(await search(u.coord, 'MOSTAFA')), ['SC-2026-H1', 'SC-2026-H2']);
+  assert.deepStrictEqual(numbers(await search(u.coord, '  Omar  ')), ['SC-2026-O1']);
+});
+
+test('Req 44: search by course code, with or without the space', async () => {
+  assert.deepStrictEqual(numbers(await search(u.coord, 'MATH 301')), ['SC-2026-O1']);
+  assert.deepStrictEqual(numbers(await search(u.coord, 'math301')), ['SC-2026-O1']);
+  assert.strictEqual((await search(u.coord, 'csen')).body.total, 5);
+});
+
+test('Req 44: a search never shows an Advisor another Advisor\'s students, and nothing else is searched', async () => {
+  assert.deepStrictEqual(numbers(await search(u.advisorA, 'Hana')), []);
+  assert.deepStrictEqual(numbers(await search(u.advisorA, 'CSEN 301')), ['SC-2026-A3', 'SC-2026-A2', 'SC-2026-A1']);
+  assert.deepStrictEqual(numbers(await search(u.coord, 'Laila')), [], 'normal students stay out');
+  assert.deepStrictEqual(numbers(await search(u.coord, 'Amr Hassan')), [], 'the Advisor name is not a search field');
+  const none = await search(u.coord, 'nobody.*');
+  assert.strictEqual(none.status, 200);
+  assert.strictEqual(none.body.total, 0);
+  assert.strictEqual((await search(u.coord, '   ')).body.total, 6, 'an empty search is the full list');
+});
+
+test('Req 44: search results are paged', async () => {
+  const res = await get(u.coord, '?q=csen&limit=2&page=3');
+  assert.deepStrictEqual(numbers(res), ['SC-2026-H2']);
+  assert.strictEqual(res.body.totalPages, 3);
 });
 
 test('Req 43: a reassigned student\'s requests move to the new Advisor', async () => {

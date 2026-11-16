@@ -1,8 +1,9 @@
 // Advising-student slot-change requests, for staff.
 //   SlotChangeRequestsPage   Req 43 the list. An Advisor sees the requests of their assigned advising students,
 //                            a Coordinator sees every advising student's requests.
+//                            Req 44 search by student ID, student name or course code.
 import { useState } from 'react';
-import { Badge, Card, ErrorText, Loading, Page, Pager, Table, fmtDate, titleCase, useApi } from '../ui';
+import { Badge, Button, Card, ErrorText, Loading, Page, Pager, Table, fmtDate, inputClass, titleCase, useApi } from '../ui';
 
 const STATUS_TONE = { PENDING: 'amber', APPROVED: 'green', REJECTED: 'red', WITHDRAWN: 'gray' };
 const STATUSES = [['PENDING', 'Pending'], ['APPROVED', 'Approved'], ['REJECTED', 'Rejected'], ['WITHDRAWN', 'Withdrawn']];
@@ -33,10 +34,13 @@ function StatusSummary({ counts }) {
   );
 }
 
-/** Req 43. `role` is ADVISOR or COORDINATOR; the server decides which requests each may see. */
+/** Req 43 and 44. `role` is ADVISOR or COORDINATOR; the server decides which requests each may see. */
 export function SlotChangeRequestsPage({ role }) {
   const [page, setPage] = useState(1);
-  const list = useApi('/slot-change-requests', { page, limit: 20 });
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const list = useApi('/slot-change-requests', { q: q || undefined, page, limit: 20 });
+  const clear = () => { setSearch(''); setQ(''); setPage(1); };
   const isCoordinator = role === 'COORDINATOR';
 
   const columns = [
@@ -54,13 +58,22 @@ export function SlotChangeRequestsPage({ role }) {
       subtitle={isCoordinator
         ? 'Every advising student\'s request to change one lecture, tutorial or lab slot of their schedule. Pending requests are listed first.'
         : 'Requests from your assigned advising students to change one lecture, tutorial or lab slot of their schedule. Pending requests are listed first.'}>
+      <Card>
+        <form className="flex flex-wrap gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setQ(search.trim()); setPage(1); }}>
+          <input type="search" className={`${inputClass} min-w-[260px] flex-1`} value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by student ID, student name or course code" aria-label="Search slot-change requests" />
+          <Button type="submit">Search</Button>
+          {q && <Button type="button" variant="ghost" onClick={clear}>Clear search</Button>}
+        </form>
+      </Card>
       <ErrorText>{list.error}</ErrorText>
       {list.loading && !list.data ? <Loading /> : list.data && (
         <>
           <StatusSummary counts={list.data.counts} />
           <Card>
+            {q && <p className="mb-3 text-sm text-gray-600">{list.data.total} request{list.data.total === 1 ? '' : 's'} matching <span className="font-medium text-gray-900">“{q}”</span></p>}
             <Table rowKey={(r) => r.id} rows={list.data.requests} columns={columns}
-              empty={isCoordinator ? 'No advising student has submitted a slot-change request yet.' : 'None of your assigned advising students has submitted a slot-change request yet.'} />
+              empty={q ? 'No slot-change request matches your search. Try a student ID, a student name or a course code.' : isCoordinator ? 'No advising student has submitted a slot-change request yet.' : 'None of your assigned advising students has submitted a slot-change request yet.'} />
             <Pager page={list.data.page} totalPages={list.data.totalPages} total={list.data.total} onPage={setPage} />
           </Card>
         </>
