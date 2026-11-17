@@ -1,3 +1,4 @@
+// (Person 8, Sprint 2: seedExtraHours.js adds extra-hours requests in every state.)
 // One command that seeds everything the Evaluation DB sheet needs:
 //   1. students, advisors, coordinator, administrator + workflow history   (seed/seedStudents.js, Person 3)
 //   2. every CS/DMET course, 10 electives and the academic terms           (seed/seedCatalogue.js, Person 5)
@@ -72,6 +73,7 @@ async function run() {
   await seedNotifications();
   await seedWallets();
   runSeed('seedFinancialRecords.js'); // Person 9: needs the students and their wallets above
+  runSeed('seedExtraHours.js'); // Person 8 (Sprint 2): requests in every state (needs the students, catalogue and terms)
   runSeed('seedGraduation.js'); // Person 7: exit-exam and graduation-plan demo data (needs the academic records)
 }
 

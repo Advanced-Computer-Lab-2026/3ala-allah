@@ -25,6 +25,8 @@
     "seed:finance": "node --env-file-if-exists=.env seed/seedFinancialRecords.js",
     "test:finance": "node --test tests/extraHoursFinance.api.test.js",
     "seed:slot-changes": "node --env-file-if-exists=.env seed/seedSlotChanges.js",
+    "seed:extra-hours": "node --env-file-if-exists=.env seed/seedExtraHours.js",
+    "test:extra-hours": "node --test tests/extraHours.rules.unit.test.js tests/extraHours.api.test.js",
     "seed:graduation": "node --env-file-if-exists=.env seed/seedGraduation.js",
     "test:graduation": "node --test tests/exitExams.api.test.js tests/graduationRules.unit.test.js tests/graduationPlans.api.test.js"
   },

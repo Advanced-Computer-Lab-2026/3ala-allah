@@ -8,6 +8,7 @@ import { AdvisorsPage, MyAdvisingPage } from './pages/AdvisingPages';
 import { AdvisorDirectoryPage, StudentDirectoryPage } from './pages/StaffPages';
 import { MyRecordPage, MySchedulePage, SwapGroupsPage, WalletPage } from './pages/StudentPages';
 import { FinancialRecordsPage, MyPaymentsPage } from './pages/FinancePages';
+import { AdvisorExtraHoursPage, CoordinatorExtraHoursPage, SandboxGatewayPage, StudentExtraHoursPage } from './pages/ExtraHoursPages';
 import { AdvisorExitExamsPage, ExitExamReviewPage } from './pages/GraduationPages';
 import { AdvisorGraduationPlansPage } from './pages/GraduationPlanPages';
 import { CoordinatorPlansPage } from './pages/GraduationReviewPages';
@@ -50,6 +51,7 @@ function pagesFor(user) {
         { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="COORDINATOR" /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="COORDINATOR" /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
+        { path: '/extra-hours', label: 'Extra-hours requests', element: <CoordinatorExtraHoursPage /> },
         { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
         { path: '/graduation-plans', label: 'Graduation plans', element: <CoordinatorPlansPage /> },
         { path: '/exit-exams', label: 'Exit exams', element: <ExitExamReviewPage /> },
@@ -58,6 +60,7 @@ function pagesFor(user) {
       return [...common,
         { path: '/advising-students', label: 'Advising students', element: <AdvisorDirectoryPage /> },
         { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="ADVISOR" /> },
+        { path: '/extra-hours', label: 'Extra-hours requests', element: <AdvisorExtraHoursPage /> },
         { path: '/graduation-plans', label: 'Graduation plans', element: <AdvisorGraduationPlansPage /> },
         { path: '/exit-exams', label: 'Exit exams', element: <AdvisorExitExamsPage /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADVISOR" /> },
@@ -70,6 +73,9 @@ function pagesFor(user) {
           { path: '/record', label: 'Academic record', element: <MyRecordPage /> },
           { path: '/my-advising', label: 'My advising', element: <MyAdvisingPage /> },
           { path: '/graduation', label: 'Graduation plan', element: <StudentGraduationPage /> },
+          { path: '/extra-hours', label: 'Extra hours', element: <StudentExtraHoursPage /> },
+          // The simulated payment-gateway page (Req 91, 93): reachable only through "Continue to the payment gateway", not in the menu.
+          { path: '/gateway/:requestId/:sessionId', label: 'Payment gateway', hidden: true, element: <SandboxGatewayPage /> },
           { path: '/wallet', label: 'Wallet', element: <WalletPage /> },
           { path: '/payments', label: 'Extra-hours payments', element: <MyPaymentsPage /> },
         ]
@@ -120,7 +126,7 @@ export default function App() {
             <button onClick={signOut} className="rounded border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-100">Log out</button>
           </div>
           <nav className="-mb-px flex w-full flex-wrap gap-x-5 text-sm">
-            {pages.map((p) => (
+            {pages.filter((p) => !p.hidden).map((p) => (
               <NavLink key={p.path} to={p.path}
                 className={({ isActive }) => `border-b-2 py-3 ${isActive ? 'border-primary-600 font-medium text-primary-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
                 {p.label}
