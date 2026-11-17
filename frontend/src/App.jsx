@@ -18,6 +18,8 @@ import TermsPage from '../../components/Catalogue/TermsPage';
 import CourseCataloguePage from '../../components/Catalogue/CourseCataloguePage';
 import CourseOfferingsPage from '../../components/Offerings/CourseOfferingsPage';
 import StandardSchedulesPage from '../../components/Offerings/StandardSchedulesPage';
+import {AdvisingWorkspaceHomePage,StudentAdvisingPage,} from './pages/AdvisingWorkspacePages';
+import {RemovalRequestsPage,RemovalRequestDetailsPage,} from './pages/MandatoryRemovalPages';
 
 const ROLE_LABEL = { ADMIN: 'Administrator', COORDINATOR: 'Coordinator', ADVISOR: 'Advisor', STUDENT: 'Student' };
 
@@ -37,25 +39,37 @@ function pagesFor(user) {
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADMIN" /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="ADMIN" /> },
         { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
+        { path: '/advising-workspace', label: 'Advising workspace', element: <AdvisingWorkspaceHomePage /> },
+{ path: '/advising-workspace/:studentId', label: 'Student advising', element: <StudentAdvisingPage role="ADMIN" /> },
       ];
     case 'COORDINATOR':
-      return [...common,
-        { path: '/students', label: 'Students', element: <StudentDirectoryPage role="COORDINATOR" /> },
-        { path: '/advisors', label: 'Advisors', element: <AdvisorsPage /> },
-        { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="COORDINATOR" /> },
-        { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
-        { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
-        { path: '/graduation-plans', label: 'Graduation plans', element: <CoordinatorPlansPage /> },
-        { path: '/exit-exams', label: 'Exit exams', element: <ExitExamReviewPage /> },
-      ];
-    case 'ADVISOR':
-      return [...common,
-        { path: '/advising-students', label: 'Advising students', element: <AdvisorDirectoryPage /> },
-        { path: '/graduation-plans', label: 'Graduation plans', element: <AdvisorGraduationPlansPage /> },
-        { path: '/exit-exams', label: 'Exit exams', element: <AdvisorExitExamsPage /> },
-        { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADVISOR" /> },
-        { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="ADVISOR" /> },
-      ];
+  return [...common,
+    { path: '/students', label: 'Students', element: <StudentDirectoryPage role="COORDINATOR" /> },
+    { path: '/advisors', label: 'Advisors', element: <AdvisorsPage /> },
+    { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="COORDINATOR" /> },
+    { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
+    { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
+    { path: '/graduation-plans', label: 'Graduation plans', element: <CoordinatorPlansPage /> },
+    { path: '/exit-exams', label: 'Exit exams', element: <ExitExamReviewPage /> },
+
+    // Person 3: Coordinator reviews removal requests
+    { path: '/removal-requests', label: 'Removal requests', element: <RemovalRequestsPage role="COORDINATOR" /> },
+    { path: '/removal-requests/:id', label: 'Request details', element: <RemovalRequestDetailsPage role="COORDINATOR" /> },
+  ];
+   case 'ADVISOR':
+  return [...common,
+    { path: '/advising-students', label: 'Advising students', element: <AdvisorDirectoryPage /> },
+    { path: '/graduation-plans', label: 'Graduation plans', element: <AdvisorGraduationPlansPage /> },
+    { path: '/exit-exams', label: 'Exit exams', element: <AdvisorExitExamsPage /> },
+    { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADVISOR" /> },
+    { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="ADVISOR" /> },
+
+    // Person 3: Advisor advising workspace
+    { path: '/advising-workspace', label: 'Advising workspace', element: <AdvisingWorkspaceHomePage /> },
+    { path: '/advising-workspace/:studentId', label: 'Student advising', element: <StudentAdvisingPage role="ADVISOR" /> },
+    { path: '/removal-requests', label: 'Removal requests', element: <RemovalRequestsPage role="ADVISOR" /> },
+    { path: '/removal-requests/:id', label: 'Request details', element: <RemovalRequestDetailsPage role="ADVISOR" /> },
+  ];
     default: // STUDENT
       return user.studentType === 'ADVISING'
         ? [...common,
@@ -113,12 +127,19 @@ export default function App() {
             <button onClick={signOut} className="rounded border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-100">Log out</button>
           </div>
           <nav className="-mb-px flex w-full flex-wrap gap-x-5 text-sm">
-            {pages.map((p) => (
-              <NavLink key={p.path} to={p.path}
-                className={({ isActive }) => `border-b-2 py-3 ${isActive ? 'border-primary-600 font-medium text-primary-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
-                {p.label}
-              </NavLink>
-            ))}
+           {pages.filter((p) => !p.path.includes('/:')).map((p) => (
+  <NavLink
+    key={p.path}
+    to={p.path}
+    className={({ isActive }) =>
+      `border-b-2 py-3 ${isActive
+        ? 'border-primary-600 font-medium text-primary-700'
+        : 'border-transparent text-gray-600 hover:text-gray-900'}`
+    }
+  >
+    {p.label}
+  </NavLink>
+))}
           </nav>
         </div>
       </header>

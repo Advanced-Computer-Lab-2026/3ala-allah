@@ -25,6 +25,8 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   app.use('/api/offerings', express.json({ limit: '200kb' }), require('./routes/offeringRoutes'));
   app.use('/api/templates', express.json({ limit: '200kb' }), require('./routes/templateRoutes'));
   app.use(express.json({ limit: '8kb' }));
+  // Person 3 (Req 59, 60, 63-70): advising and mandatory-course workflows.
+app.use('/api/advising', require('./routes/advisingRoutes'));
   app.use('/api/auth', (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const requestOrigin = req.headers.origin;
