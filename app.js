@@ -53,6 +53,8 @@ app.use('/api/advising', require('./routes/advisingRoutes'));
   app.use('/api/records', require('./routes/academicHistoryRoutes'));
   // Person 9 (Req 94, 97-102, 127): extra-hours financial records, receipts, refunds and export.
   app.use('/api/extra-hours-finance', require('./routes/extraHoursFinanceRoutes'));
+  // Person 8 Sprint 2 (Req 83-88, 90-93, 95, 96): extra-hours requests, Coordinator review and the student's payment flow.
+  app.use('/api/extra-hours', require('./routes/extraHoursRoutes'));
   // Person 7 Sprint 2 (Req 103-115): exit-exam requests and graduation plans.
   app.use('/api/exit-exams', require('./routes/exitExamRoutes'));
   app.use('/api/graduation-plans', require('./routes/graduationPlanRoutes'));

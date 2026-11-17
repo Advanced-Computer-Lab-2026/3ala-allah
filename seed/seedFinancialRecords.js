@@ -56,6 +56,7 @@ async function run() {
       total_hours: courses.reduce((s, c) => s + c.credit_hours, 0),
       total_amount: courses.reduce((s, c) => s + c.subtotal, 0),
       status, extra_hours_active: status === 'PAID' || status === 'DEFERRED',
+      settlement_option: last[0] === 'DEFER' ? 'NEXT_INSTALLMENT' : 'PAY_NOW', // Person 8's Req 86 filter reads this
       history: [{ status: 'PENDING_APPROVAL', by: profile.assigned_advisor_id, at: day('2026-10-10T10:00') },
         { status: 'AWAITING_PAYMENT_CHOICE', at: day('2026-10-12T10:00'), note: 'Approved by the Coordinator' },
         { status, by: profile._id, at: day(last[3]) }], // every event keeps its date at index 3

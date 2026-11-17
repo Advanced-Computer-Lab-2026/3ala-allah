@@ -8,6 +8,7 @@ import StudentPreferences from '../../../components/AdvisorManagement/StudentPre
 import './advising.css';
 import { AcademicHistory, MandatoryCourses, StaffSchedule, Transcript } from './records';
 import { ExitExamPanel } from './GraduationPages';
+import { ExtraHoursPanel } from './ExtraHoursPages';
 import {
   Badge, Button, Card, Details, ErrorText, Loading, Muted, Page, Pager, StatusBadge, Table, Tabs,
   fmtDateTime, inputClass, titleCase, useApi,
@@ -40,6 +41,7 @@ function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
       { id: 'mandatory', label: 'Failed & unattended' },
       { id: 'preferences', label: 'Preferences' },
       { id: 'exit-exam', label: 'Exit exam' },
+      ...(isAdvisor ? [{ id: 'extra-hours', label: 'Extra hours' }] : []), // Person 8, Req 83: only the Advisor requests them
     ] : []),
   ];
   const [tab, setTab] = useState('schedule');
@@ -53,6 +55,7 @@ function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
       {tab === 'mandatory' && <MandatoryCourses studentId={student.id} />}
       {tab === 'preferences' && <div className="adv-page" style={{ padding: 0, maxWidth: 'none' }}><StudentPreferences studentId={student.id} /></div>}
       {tab === 'exit-exam' && <ExitExamPanel studentRef={student.id} canRequest={isAdvisor} />}
+      {tab === 'extra-hours' && <ExtraHoursPanel studentRef={student.id} />}
     </>
   );
 }
