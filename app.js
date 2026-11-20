@@ -4,16 +4,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createAuthRoutes } = require('./routes/authRoutes');
 const { createResetMailer } = require('./services/resetMailer');
-const { createAdvisorMailer } = require('./services/notificationService');
+const { createAdvisorMailer, createSmtpMailer } = require('./services/notificationService');
 
 function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_ORIGIN || 'http://localhost:5050',
   production = process.env.NODE_ENV === 'production', sendResetEmail = createResetMailer(),
-  sendAdvisorEmail = createAdvisorMailer() } = {}) {
+  sendAdvisorEmail = createAdvisorMailer(), sendProbationEmail = createSmtpMailer() } = {}) {
   if (typeof secret !== 'string' || secret.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters.');
   const allowedOrigin = new URL(origin).origin;
   if (production && !allowedOrigin.startsWith('https://')) throw new Error('Production APP_ORIGIN must use HTTPS.');
   const app = express();
   app.locals.auth = { secret, origin: allowedOrigin, production, sendResetEmail };
+  app.locals.sendProbationEmail = sendProbationEmail;
   app.locals.advising = { sendAdvisorEmail }; // Req 13 (Person 4)
   app.use(helmet({ strictTransportSecurity: production ? undefined : false,
     contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': production ? [] : null } } }));
@@ -44,6 +45,8 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   app.use('/api/notifications', require('./routes/notificationRoutes'));
   app.use('/api/admin', require('./routes/adminRoutes'));
   // Person 7 (Req 31-34, 49, 89): weekly schedule, registered courses and credits, swap groups, export, wallet.
+  app.use('/api/semester-standings', require('./routes/semesterStandingRoutes'));
+  app.use('/api/calendar', require('./routes/calendarRoutes'));
   app.use('/api/schedule', require('./routes/scheduleRoutes'));
   app.use('/api/wallet', require('./routes/walletRoutes'));
   // Person 8 (Req 50-56): advisor student directory, academic history and transcript.
@@ -56,6 +59,10 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   // Person 7 Sprint 2 (Req 103-115): exit-exam requests and graduation plans.
   app.use('/api/exit-exams', require('./routes/exitExamRoutes'));
   app.use('/api/graduation-plans', require('./routes/graduationPlanRoutes'));
+  // Req 43: advising-student slot-change requests (Advisor / Coordinator list).
+  app.use('/api/slot-change-requests', require('./routes/slotChangeRoutes'));
+  // Req 122: the Coordinator's pending-work dashboard.
+  app.use('/api/dashboard', require('./routes/dashboardRoutes'));
   // The React app (frontend/, built by `npm run build:frontend`) is the site at "/". The older
   // public/ pages stay available under their own names (e.g. /offerings.html).
   const frontendDist = path.join(__dirname, 'frontend', 'dist');

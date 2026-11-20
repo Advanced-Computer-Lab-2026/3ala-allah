@@ -1,3 +1,4 @@
+import SemesterStandingPage from './pages/SemesterStandingPage';
 // App shell: sign-in (Req 1), sign-out (Req 3) and a role-based menu over the shared pages in ../components.
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
@@ -12,6 +13,8 @@ import { AdvisorExitExamsPage, ExitExamReviewPage } from './pages/GraduationPage
 import { AdvisorGraduationPlansPage } from './pages/GraduationPlanPages';
 import { CoordinatorPlansPage } from './pages/GraduationReviewPages';
 import { StudentGraduationPage } from './pages/StudentGraduationPage';
+import { SlotChangeRequestsPage } from './pages/SlotChangePages';
+import { PendingWorkPage } from './pages/DashboardPages';
 import Profile from '../../components/Account/Profile';
 import Notifications from '../../components/Account/Notifications';
 import AdminUserManagement from '../../components/Account/AdminUserManagement';
@@ -32,6 +35,7 @@ function pagesFor(user) {
     case 'ADMIN':
       return [...common,
         { path: '/students', label: 'Students', element: <StudentDirectoryPage role="ADMIN" /> },
+        { path: '/semester-standing', label: 'Semester standing', element: <SemesterStandingPage /> },
         { path: '/admin/users', label: 'Users', element: <AdminUserManagement /> },
         { path: '/terms', label: 'Terms', element: <TermsPage /> },
         { path: '/catalogue', label: 'Catalogue', element: <CourseCataloguePage /> },
@@ -41,8 +45,10 @@ function pagesFor(user) {
       ];
     case 'COORDINATOR':
       return [...common,
+        { path: '/pending-work', label: 'Pending work', element: <PendingWorkPage /> },
         { path: '/students', label: 'Students', element: <StudentDirectoryPage role="COORDINATOR" /> },
         { path: '/advisors', label: 'Advisors', element: <AdvisorsPage /> },
+        { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="COORDINATOR" /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="COORDINATOR" /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
         { path: '/extra-hours', label: 'Extra-hours requests', element: <CoordinatorExtraHoursPage /> },
@@ -53,6 +59,7 @@ function pagesFor(user) {
     case 'ADVISOR':
       return [...common,
         { path: '/advising-students', label: 'Advising students', element: <AdvisorDirectoryPage /> },
+        { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="ADVISOR" /> },
         { path: '/extra-hours', label: 'Extra-hours requests', element: <AdvisorExtraHoursPage /> },
         { path: '/graduation-plans', label: 'Graduation plans', element: <AdvisorGraduationPlansPage /> },
         { path: '/exit-exams', label: 'Exit exams', element: <AdvisorExitExamsPage /> },

@@ -2,6 +2,7 @@
 //   CoordinatorPlansPage   Req 110 view submitted plans + statuses, 111 filter (status, Advisor, submission date),
 //                          112 search (student ID, Advisor name or GUC email), 113 accept / reject with a note
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api/api';
 import {
   Alert, Button, Card, Details, ErrorText, Loading, OkText, Page, Pager, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
@@ -126,7 +127,8 @@ export function CoordinatorPlansPage() {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const [open, setOpen] = useState(null);
+  const [query] = useSearchParams();
+  const [open, setOpen] = useState(() => query.get('open')); // ?open=<id>: a link from the Pending work dashboard
   const options = useApi('/graduation-plans/options');
   const params = { ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), q: q || undefined, page, limit: 20 };
   const list = useApi('/graduation-plans', params);
