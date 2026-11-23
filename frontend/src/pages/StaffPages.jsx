@@ -2,13 +2,14 @@
 //   StudentDirectoryPage  Coordinator / Administrator — Req 6 (list + status), 7 (search), 8 (filters), 9 (open a student)
 //   AdvisorDirectoryPage  Advisor — Req 50 (all advising students), 51 (search), 52 (filters), 53 (open a student)
 // An opened advising student shows their records: schedule (31), academic history (54), transcript (55-56),
-// mandatory courses (61) and scheduling preferences (58).
+// mandatory courses (61) and scheduling preferences (58). Sprint 2 adds the draft schedule tab (Person 4, Req 62, 71-74, 79, 80).
 import { useEffect, useState } from 'react';
 import StudentPreferences from '../../../components/AdvisorManagement/StudentPreferences';
 import './advising.css';
 import { AcademicHistory, MandatoryCourses, StaffSchedule, Transcript } from './records';
 import { ExitExamPanel } from './GraduationPages';
 import { ExtraHoursPanel } from './ExtraHoursPages';
+import { DraftSchedulePanel } from './DraftSchedulePages';
 import {
   Badge, Button, Card, Details, ErrorText, Loading, Muted, Page, Pager, StatusBadge, Table, Tabs,
   fmtDateTime, inputClass, titleCase, useApi,
@@ -36,6 +37,7 @@ function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
   const tabs = [
     { id: 'schedule', label: 'Schedule' },
     ...(advising && canSeeRecords ? [
+      { id: 'draft', label: 'Draft schedule' }, // Person 4, Sprint 2
       { id: 'history', label: 'Academic history' },
       { id: 'transcript', label: 'Transcript' },
       { id: 'mandatory', label: 'Failed & unattended' },
@@ -50,6 +52,7 @@ function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
     <>
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
       {tab === 'schedule' && <StaffSchedule studentId={student.id} />}
+      {tab === 'draft' && <DraftSchedulePanel studentRef={student.id} />}
       {tab === 'history' && <AcademicHistory studentRef={student.id} />}
       {tab === 'transcript' && <Transcript studentRef={student.id} />}
       {tab === 'mandatory' && <MandatoryCourses studentId={student.id} />}

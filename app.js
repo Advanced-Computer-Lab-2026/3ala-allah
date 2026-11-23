@@ -59,6 +59,8 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   // Person 7 Sprint 2 (Req 103-115): exit-exam requests and graduation plans.
   app.use('/api/exit-exams', require('./routes/exitExamRoutes'));
   app.use('/api/graduation-plans', require('./routes/graduationPlanRoutes'));
+  // Person 4 Sprint 2 (Req 62, 71-74, 79, 80): build an advising student's draft schedule and mark it Ready for Student Review.
+  app.use('/api/draft-schedules', require('./routes/draftScheduleRoutes'));
   // Req 43: advising-student slot-change requests (Advisor / Coordinator list).
   app.use('/api/slot-change-requests', require('./routes/slotChangeRoutes'));
   // Req 122: the Coordinator's pending-work dashboard.
