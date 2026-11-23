@@ -99,4 +99,4 @@ async function exportSchedule(req, res) {
   return res.send(toHtml(s, { studentName: user?.full_name }));
 }
 
-module.exports = { mySchedule, studentSchedule, myCourses, myCourse, swapGroups, exportSchedule };
+module.exports = { scheduleOf, mySchedule, studentSchedule, myCourses, myCourse, swapGroups, exportSchedule };

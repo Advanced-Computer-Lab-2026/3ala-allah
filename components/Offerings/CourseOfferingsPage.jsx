@@ -25,6 +25,8 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sourceTerm, setSourceTerm] = useState('');
+  const [copyResult, setCopyResult] = useState(null);
 
   const term = useMemo(() => options?.terms.find((t) => t._id === termId) ?? null, [options, termId]);
 
@@ -122,7 +124,7 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
 
       <div className="off-filters">
         <label className="off-field">Academic term
-          <select className="off-input" value={termId} onChange={(e) => { setTermId(e.target.value); setSelected(null); setEditing(null); }}>
+          <select className="off-input" value={termId} onChange={(e) => { setTermId(e.target.value); setSourceTerm(''); setCopyResult(null); setSelected(null); setEditing(null); }}>
             {options.terms.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
           </select>
         </label>
@@ -149,6 +151,36 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
           </select>
         </label>
       </div>
+      {isAdmin && term && (
+        <details className="off-filters">
+          <summary>Duplicate offerings from a previous term</summary>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            setCopyResult(null);
+            act(async () => {
+              const result = await api.post('/offerings/duplicate', { source_term_id: sourceTerm, target_term_id: termId });
+              setCopyResult(result.data);
+              return result;
+            });
+          }}>
+            <label className="off-field">Source term
+              <select className="off-input" required value={sourceTerm} onChange={event => setSourceTerm(event.target.value)}>
+                <option value="">Choose a term</option>
+                {options.terms.filter(item => item.term_start < term.term_start).map(item =>
+                  <option key={item._id} value={item._id}>{item.name}</option>)}
+              </select>
+            </label>
+            <button className="off-btn" disabled={busy || !sourceTerm}>Copy drafts to {term.name}</button>
+          </form>
+          {copyResult?.skipped.length > 0 && <p>Already offered: {copyResult.skipped.join(', ')}</p>}
+          {copyResult?.copied.filter(row => row.conflicts.length > 0).map(row => (
+            <div className="off-error" key={row._id}><strong>{row.course_code}</strong>
+              <ul>{row.conflicts.map(conflict => <li key={conflict}>{conflict}</li>)}</ul>
+            </div>
+          ))}
+        </details>
+      )}
+
 
       {isAdmin && (
         <div className="off-actions off-actions-left">

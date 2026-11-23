@@ -13,8 +13,10 @@ router.use(protect);
 
 const viewers = requireRole('ADMIN', 'COORDINATOR', 'ADVISOR');
 const admin = requireRole('ADMIN');
+const { duplicateOfferings } = require('../controllers/duplicateOfferingsController');
 
 // Fixed paths first, so they are not read as an offering id.
+router.post('/duplicate', admin, transactional(duplicateOfferings));
 router.get('/options', viewers, c.getOptions); //                   form data for Req 22/25
 router.put('/publication', admin, transactional(c.setTermPublication)); //         Req 27, a whole term at once
 

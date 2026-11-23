@@ -3,7 +3,7 @@
 //   AdvisorExitExamsPage     Advisor                                  Req 108  the requests I submitted
 //   ExitExamReviewPage       Coordinator                              Req 109  list, search, filter, approve / reject
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api/api';
 import {
   Alert, Badge, Button, Card, Details, ErrorText, Loading, Muted, OkText, Page, Pager, Table, fmtDate, fmtDateTime, inputClass, useApi,
@@ -250,7 +250,8 @@ export function ExitExamReviewPage() {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const [open, setOpen] = useState(null);
+  const [query] = useSearchParams();
+  const [open, setOpen] = useState(() => query.get('open')); // ?open=<id>: a link from the Pending work dashboard
   const list = useApi('/exit-exams', { status, q, page, limit: 20 });
 
   return (

@@ -3,6 +3,7 @@ const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const AdvisorAssignment = require('../models/AdvisorAssignment');
 const { HttpError } = require('../services/httpError');
+const { notifyAdvisorAssigned } = require('../services/advisorNotifications');
 
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/; // advisors use @guc.edu.eg (students use @student.guc.edu.eg)
 const cleanEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
@@ -83,12 +84,15 @@ async function assignAdvisor(req, res) {
   await AdvisorAssignment.updateMany({ student_id: student._id, removed_at: null }, { $set: { removed_at: now } });
   await StudentProfile.updateOne({ _id: student._id }, { $set: { assigned_advisor_id: advisor._id } });
   await AdvisorAssignment.create({ student_id: student._id, advisor_id: advisor._id, assigned_by: req.user._id, assigned_at: now });
+  // Req 119: the Advisor is told in-app. A notification problem never undoes the assignment.
+  const notified = await notifyAdvisorAssigned({ advisorId: advisor._id, studentId: student._id, reassigned: Boolean(student.assigned_advisor_id) });
 
   res.json({
     message: student.assigned_advisor_id ? 'Advisor reassigned.' : 'Advisor assigned.',
     student: { id: student._id, guc_student_id: student.guc_student_id },
     advisor: publicAdvisor(advisor),
     previous_advisor_id: student.assigned_advisor_id || null,
+    advisor_notified: Boolean(notified),
   });
 }
 
