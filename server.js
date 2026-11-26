@@ -14,6 +14,7 @@ async function start() {
     './models/User', './models/AuthSession', './models/PasswordReset',
     './models/CourseOffering', './models/ScheduleTemplate', './models/GroupAssignment', './models/Wallet',
   ].map(p => require(p).init()));
+  require('./services/advisingReminders').startAdvisingReminders();
   app.listen(port, () => console.log(`Authentication running at ${app.locals.auth.origin}`));
 }
 

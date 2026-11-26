@@ -48,6 +48,7 @@ async function seed(script, env) {
   const app = createApp({ secret, origin, production: false,
     sendResetEmail: async () => { throw new Error('Email is disabled in this disposable P6 demo.'); },
     sendAdvisorEmail: async () => { throw new Error('Email is disabled in this disposable P6 demo.'); } });
+  require('../services/advisingReminders').startAdvisingReminders();
   server = app.listen(port, '127.0.0.1');
   await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
   console.log(`\nP6 demo ready: ${origin}`);

@@ -12,6 +12,8 @@ const workflowActionSchema = new mongoose.Schema(
     action_type: { type: String, enum: ACTION_TYPES, required: true },
     performed_by: { type: String, ref: 'User' }, // -> users.user_id
     note: { type: String },
+    term_id: { type: String },
+    schedule_id: { type: String },
   },
   { collection: 'workflow_actions', timestamps: { createdAt: 'created_at', updatedAt: false } }
 );

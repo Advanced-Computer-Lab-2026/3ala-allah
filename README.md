@@ -11,3 +11,11 @@ course offerings and slots, standard schedule templates, and normal-student grou
 
 This branch adds P6 to the team's existing main branch. Other members' modules retain
 their existing ownership. P9 should review the P7 schedule-schema integration notes before merging.
+
+
+## Sprint 2 P6 — Yehia El Shayeb (58-6588)
+
+Requirements 117, 120, 121, 123–126: event notifications, advising deadline reminders,
+and schedule processing/reopening activity history with search, filters and CSV export.
+See [integration and run instructions](INTEGRATION-SPRINT2-P6.md) and
+[validation results](P6-SPRINT2-VALIDATION.md).

@@ -16,4 +16,14 @@ async function createNotifications(userIds, message) {
   return Promise.all([...new Set(userIds)].map((id) => createNotification(id, message)));
 }
 
-module.exports = { createNotification, createNotifications };
+// Idempotent delivery for jobs that can run concurrently on more than one server.
+async function notifyOnce(userId, message, key) {
+  try {
+    return await Notification.findOneAndUpdate({ user_id: userId, dedupe_key: key },
+      { $setOnInsert: { message, is_read: false } }, { upsert: true, returnDocument: 'after' });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    return Notification.findOne({ user_id: userId, dedupe_key: key });
+  }
+}
+module.exports = { createNotification, createNotifications, notifyOnce };

@@ -434,6 +434,7 @@ async function decidePlan(id, { decision, note, by }) {
     await notify(updated.student_id, `Your graduation plan was accepted by the Coordinator. You can view it under "Graduation plan". Note: ${text}`);
   } else {
     await notify(updated.advisor_id, `The graduation plan for ${student.fullName} (${student.studentId}) was rejected and returned to your drafts. Note: ${text}`);
+    await notify(updated.student_id, `Your graduation plan was rejected and returned to your advisor for correction. Note: ${text}`);
   }
   return presentPlan(updated);
 }

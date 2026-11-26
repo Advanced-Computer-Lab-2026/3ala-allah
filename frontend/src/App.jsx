@@ -1,3 +1,4 @@
+import ScheduleActivityPage from './pages/ScheduleActivityPage';
 import SemesterStandingPage from './pages/SemesterStandingPage';
 // App shell: sign-in (Req 1), sign-out (Req 3) and a role-based menu over the shared pages in ../components.
 import { useCallback, useEffect, useState } from 'react';
@@ -44,6 +45,7 @@ function pagesFor(user) {
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="ADMIN" /> },
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="ADMIN" /> },
         { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
+        { path: '/schedule-activity', label: 'Schedule activity', element: <ScheduleActivityPage /> },
         { path: '/advising-workspace', label: 'Advising workspace', element: <AdvisingWorkspaceHomePage /> },
 { path: '/advising-workspace/:studentId', label: 'Student advising', element: <StudentAdvisingPage role="ADMIN" /> },
       ];
@@ -57,6 +59,7 @@ function pagesFor(user) {
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
         { path: '/extra-hours', label: 'Extra-hours requests', element: <CoordinatorExtraHoursPage /> },
         { path: '/financial-records', label: 'Financial records', element: <FinancialRecordsPage /> },
+        { path: '/schedule-activity', label: 'Schedule activity', element: <ScheduleActivityPage /> },
         { path: '/graduation-plans', label: 'Graduation plans', element: <CoordinatorPlansPage /> },
         { path: '/exit-exams', label: 'Exit exams', element: <ExitExamReviewPage /> },
         { path: '/removal-requests', label: 'Removal requests', element: <RemovalRequestsPage role="COORDINATOR" /> },

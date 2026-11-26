@@ -105,6 +105,8 @@ test.before(async () => {
     { student_id: u.sara._id, preference_type: 'DAY_OFF', value: 'Saturday', priority: 1 },
     { student_id: u.sara._id, preference_type: 'NOTE', value: 'I work on Thursdays.', priority: 2 },
   ]);
+  // A processed action now snapshots a concrete schedule for P6 audit history.
+  await AdvisingSchedule.create({ student_id: u.done._id, term_id: (await AcademicTerm.findOne({ season: 'WINTER' }))._id, entries: [], version: 1 });
   // Dalia's schedule is already processed: no new draft for her.
   for (const a of ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED', 'PAYMENT_CHOSEN', 'SCHEDULE_PROCESSED']) {
     await recordWorkflowAction(u.done._id, a, u.adv._id);

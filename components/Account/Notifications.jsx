@@ -9,9 +9,13 @@ export default function Notifications() {
   const [busyId, setBusyId] = useState('');
 
   useEffect(() => {
-    api.get('/notifications')
-      .then((res) => setItems(res.data.notifications))
-      .catch((err) => { setError(errorMessage(err)); setItems([]); });
+    let active = true;
+    const load = () => api.get('/notifications')
+      .then(res => { if (active) { setItems(res.data.notifications); setError(''); } })
+      .catch(err => { if (active) { setError(errorMessage(err)); setItems(prev => prev ?? []); } });
+    void load();
+    const timer = setInterval(load, 60000);
+    return () => { active = false; clearInterval(timer); };
   }, []);
 
   const markRead = async (id) => {

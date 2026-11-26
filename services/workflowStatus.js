@@ -81,9 +81,20 @@ function computeWorkflow(studentType, actions = [], fallbackDate = null) {
  * @param {string} studentId  student_profiles.student_id (= users.user_id)
  * @param {string} performedBy  users.user_id
  */
-async function recordWorkflowAction(studentId, actionType, performedBy, note) {
+async function recordWorkflowAction(studentId, actionType, performedBy, note, context = {}) {
+  if (['SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED'].includes(actionType)) {
+    const tx = require('./schedulingTransaction');
+    if (!tx.inSchedulingTransaction()) return tx.withSchedulingTransaction(() => recordWorkflowAction(studentId, actionType, performedBy, note, context));
+  }
   const WorkflowAction = require('../models/WorkflowAction');
-  await WorkflowAction.create({ student_id: studentId, action_type: actionType, performed_by: performedBy, note });
+  let activity;
+  if (['SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED'].includes(actionType)) {
+    activity = await require('./scheduleActivity').recordScheduleActivity({ studentId, actionType, performedBy, note, scheduleId: context.scheduleId });
+    await require('./inAppNotifications').createNotification(studentId,
+      actionType === 'SCHEDULE_PROCESSED' ? 'Your advising schedule has been processed. You can view and download it.' : `Your advising schedule was reopened: ${note}. It is hidden until ready for review again.`);
+  }
+  await WorkflowAction.create({ student_id: studentId, action_type: actionType, performed_by: performedBy, note,
+    ...(activity ? { term_id: activity.term_id, schedule_id: activity.schedule_id } : {}) });
   return recalculateWorkflow(studentId);
 }
 

@@ -15,7 +15,7 @@ async function assertTransactionSupport() {
 }
 
 async function initializeScheduling() {
-  for (const name of ['CourseOffering', 'ScheduleTemplate', 'GroupAssignment', 'WorkflowAction', 'ScheduleRequest']) {
+  for (const name of ['CourseOffering', 'ScheduleTemplate', 'GroupAssignment', 'WorkflowAction', 'ScheduleRequest', 'ScheduleActivity', 'Notification']) {
     await require(`../models/${name}`).init();
   }
   await SchedulingWrite.init();
@@ -67,5 +67,5 @@ function transactional(handler) {
   };
 }
 
-module.exports = { transactional, withSchedulingTransaction, requireSchedulingTransaction,
+module.exports = { inSchedulingTransaction: () => Boolean(scope.getStore()), transactional, withSchedulingTransaction, requireSchedulingTransaction,
   initializeScheduling, assertTransactionSupport };

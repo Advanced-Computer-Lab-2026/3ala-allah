@@ -38,6 +38,7 @@ exports.create = async (req, res) => {
     academicYear: term.academicYear, season: term.season, reasonType, reasonText: String(reasonText).trim(),
   });
   await setPendingRemovalFlag(student.profileId, true);
+  await require('../services/exitExams').notifyCoordinators(`Mandatory-course removal request for ${student.studentId} (${display}) requires a decision.`);
   res.status(201).json(doc);
 };
 
