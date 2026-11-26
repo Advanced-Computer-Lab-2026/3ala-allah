@@ -4,6 +4,7 @@ const data = require('../services/advisingData');
 const Placement = require('../models/BachelorPlacement');
 const { bachelorEligibility } = require('../services/advisingAllowance');
 const { validateBachelorPlacement } = require('../services/bachelorProject');
+const bachelorExtraHours = require('../services/bachelorExtraHours');
 const { normCode } = require('../services/mandatoryCourses');
 const { wrap, httpError, userRef } = require('../services/advisingHelpers');
 
@@ -35,10 +36,27 @@ exports.add = async (req, res) => {
   const result = validateBachelorPlacement({ eligibility, season, courses: courseCodes.map((c) => map[normCode(c)]) });
   if (!result.ok) throw httpError(422, result.errors[0], result.errors);
 
-  const placement = await Placement.create({
-    studentId: student.studentId, academicYear, season,
-    courses: result.courses.map((c) => ({ code: c.displayCode || c.code, name: c.name, category: c.category, extraHours: c.extraHours })),
-    addedBy: { id: userRef(req).id, email: userRef(req).email },
+  // Req 60: the humanities courses are extra hours -> a request in Person 8's flow. It is made first, so a refusal saves nothing.
+  const extraHoursRequest = await bachelorExtraHours.requestHumanities({
+    actor: req.user, studentProfileId: student.profileId, academicYear, season, courses: result.courses,
   });
-  res.status(201).json({ placement, note: result.courses.some((c) => c.extraHours) ? 'Humanities courses are extra hours and follow the extra-hours approval and payment flow.' : undefined });
+  let placement;
+  try {
+    placement = await Placement.create({
+      studentId: student.studentId, academicYear, season,
+      courses: result.courses.map((c) => ({ code: c.displayCode || c.code, name: c.name, category: c.category, extraHours: c.extraHours })),
+      extraHoursRequestId: extraHoursRequest ? extraHoursRequest.requestId : undefined,
+      addedBy: { id: userRef(req).id, email: userRef(req).email },
+    });
+  } catch (error) {
+    await bachelorExtraHours.undo(extraHoursRequest);
+    throw error;
+  }
+  res.status(201).json({
+    placement,
+    extraHoursRequest: extraHoursRequest || undefined,
+    note: extraHoursRequest
+      ? `Humanities courses are extra hours: request ${extraHoursRequest.requestNumber} (${extraHoursRequest.totalHours} h) was sent to the Coordinator and follows the extra-hours approval and payment flow.`
+      : undefined,
+  });
 };
