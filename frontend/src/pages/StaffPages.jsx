@@ -3,6 +3,7 @@
 //   AdvisorDirectoryPage  Advisor — Req 50 (all advising students), 51 (search), 52 (filters), 53 (open a student)
 // An opened advising student shows their records: schedule (31), academic history (54), transcript (55-56),
 // mandatory courses (61) and scheduling preferences (58). Sprint 2 adds the draft schedule tab (Person 4, Req 62, 71-74, 79, 80).
+import ScheduleActivityPage from './ScheduleActivityPage';
 import { useEffect, useState } from 'react';
 import StudentPreferences from '../../../components/AdvisorManagement/StudentPreferences';
 import './advising.css';
@@ -166,6 +167,7 @@ function StudentDetails({ id, role, onClose }) {
               )}
             </div>
           </div>
+          {data.student.studentType === 'ADVISING' && <ScheduleActivityPage studentId={id} />}
           <StudentRecordTabs student={data.student} canSeeRecords={role === 'COORDINATOR'} />
         </>
       )}

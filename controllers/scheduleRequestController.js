@@ -73,6 +73,14 @@ async function submitSwap(req, res) {
     desired_groups: [...new Set(selected.map(key => valid.get(key)))], current_schedule: mine.schedule,
   });
   await recordWorkflowAction(id, 'SWAP_REQUESTED', id);
+  await require('../services/p6Notifications').notifyStudentEvent({ type: 'SWAP_OPEN', studentId: id, eventId: request._id, message: 'Your whole-schedule swap request is open.' });
+  const candidates = await GroupAssignment.find({ term_id: request.term_id, template_id: { $in: request.desired_template_ids }, student_id: { $ne: id } }).lean();
+  for (const candidate of candidates) {
+    const partner = await standardSchedule(candidate.student_id, request.term_id);
+    if (partner && await eligiblePartner(request, candidate.student_id, partner)) {
+      await require('../services/p6Notifications').notifyStudentEvent({ type: 'SWAP_OPEN', studentId: candidate.student_id, eventId: request._id, message: 'An anonymous whole-schedule swap matching your registered courses is open. View Swap groups.' });
+    }
+  }
   res.status(201).json(swapView(request));
 }
 
@@ -130,6 +138,7 @@ async function completeSwap(req, res) {
   }
   await recordWorkflowAction(request.student_id, 'SWAP_COMPLETED', id);
   await recordWorkflowAction(id, 'SWAP_COMPLETED', id);
+  for (const recipient of [id, request.student_id]) await require('../services/p6Notifications').notifyStudentEvent({ type: 'SWAP_COMPLETED', studentId: recipient, eventId: request._id, message: 'Your whole-schedule swap is complete. View your updated schedule.' });
   res.json(swapView(request));
 }
 

@@ -9,10 +9,12 @@ const notificationSchema = new mongoose.Schema(
     user_id: { type: String, ref: 'User', required: true }, // recipient -> users.user_id
     message: { type: String, required: true, trim: true, maxlength: 1000 },
     is_read: { type: Boolean, default: false },
+    dedupe_key: { type: String },
   },
   { collection: 'notifications', timestamps: { createdAt: 'created_at', updatedAt: false } }
 );
 
 notificationSchema.index({ user_id: 1, created_at: -1 });
+notificationSchema.index({ user_id: 1, dedupe_key: 1 }, { unique: true, partialFilterExpression: { dedupe_key: { $type: 'string' } } });
 
 module.exports = mongoose.models.Notification || mongoose.model('Notification', notificationSchema);
