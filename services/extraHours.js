@@ -564,6 +564,8 @@ async function withdraw(id, { advisorId, reason }) {
   if (updated.workflow_restore) await moveWorkflow(updated.student_id, updated.workflow_restore, advisorId, `Extra hours withdrawn (${updated.request_number})`, { restore: true });
   await clearPending(updated.student_id);
   await notify(updated.student_id, `Extra-hours request ${updated.request_number} was withdrawn by your advisor.`);
+  // The Coordinators were told it "needs your decision" (Req 120); tell them it no longer does.
+  await notifyCoordinators(`Extra-hours request ${updated.request_number} was withdrawn by the Advisor. No decision is needed.`);
   return details(updated._id, { role: 'ADVISOR', _id: advisorId });
 }
 

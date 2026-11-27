@@ -21,7 +21,8 @@ let mongo;
 const get = (user, path) => request(app).get(BASE + path).set(user ? auth(user) : {});
 const post = (user, path, body) => request(app).post(BASE + path).set(auth(user)).send(body);
 const ask = (user, student, body = {}) => post(user, `/student/${student}`, {
-  courseCode: 'CSEN 701', reasonType: 'NOT_OFFERED', explanation: 'CSEN 701 is only offered in Winter and the student graduates in Summer.', ...body,
+  // CSEN 701 is a Winter course and the next Winter is a plan term, so "not offered" would not be true for it.
+  courseCode: 'CSEN 701', reasonType: 'NO_VALID_PLACEMENT', explanation: 'No term left within the credit-hour limit before graduation.', ...body,
 });
 
 test.before(async () => {
@@ -38,6 +39,13 @@ test('Req 108: a login and the Advisor or Coordinator role are required', async 
   assert.strictEqual((await get(u.admin, '/student/51-1001')).status, 403);
   assert.strictEqual((await ask(u.coord, '51-1001')).status, 403, 'only an Advisor may request');
   assert.strictEqual((await get(u.advisor, '/student/51-1004')).status, 404, 'normal students are not advising students');
+});
+
+test('Req 108: "not offered" is refused for a course that one of the next terms offers', async () => {
+  const res = await ask(u.advisor, '51-1001', { reasonType: 'NOT_OFFERED' });
+  assert.strictEqual(res.status, 400);
+  assert.match(res.body.message, /CSEN 701 is offered in Winter \d{4}\/\d{4}, so "not offered" does not apply/);
+  assert.ok(res.body.errors.reasonType);
 });
 
 test('Req 108: eligibility shows the single failed course and the reasons to choose from', async () => {
@@ -95,7 +103,7 @@ test('Req 108: a valid request is saved as Pending, the Coordinators and the stu
   assert.strictEqual(r.status, 'PENDING');
   assert.strictEqual(r.course.code, 'CSEN 701');
   assert.strictEqual(r.course.creditHours, 4);
-  assert.strictEqual(r.reasonLabel, 'Not offered in the next Winter, Spring or Summer term');
+  assert.strictEqual(r.reasonLabel, 'No valid placement remains (prerequisites or credit-hour limit)');
   assert.strictEqual(r.requestedBy.fullName, 'Amr Hassan');
 
   const stored = await ExitExamRequest.findById(r.id).lean();

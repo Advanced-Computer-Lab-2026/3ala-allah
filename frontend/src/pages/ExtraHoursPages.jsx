@@ -474,7 +474,7 @@ function PayPanel({ request: r, onChanged }) {
   return (
     <div className="mt-5 border-t border-gray-200 pt-4">
       <h3 className="mb-1 text-base font-semibold text-gray-900">How would you like to pay {money(r.total_amount_egp)}?</h3>
-      <p className="mb-3 text-sm text-gray-500">Your extra hours become active as soon as you confirm. Until then this request stays “Awaiting Payment Choice”.</p>
+      <p className="mb-3 text-sm text-gray-500">Adding the amount to your next installment activates your extra hours straight away; paying now activates them once the payment succeeds. Until then this request stays “Awaiting Payment Choice”.</p>
       {r.status !== 'AWAITING_PAYMENT_CHOICE' && (
         <Alert tone="warning">Your last gateway payment {r.status === 'FAILED' ? 'failed' : 'was cancelled'}. Nothing was charged. You can retry, pay from your wallet, or add it to your next installment.</Alert>
       )}

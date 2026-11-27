@@ -3,12 +3,14 @@
 // the user's open sessions. Academic, scheduling and audit records are never touched or deleted.
 const User = require('../models/User');
 const AuthSession = require('../models/AuthSession');
+const StudentProfile = require('../models/StudentProfile');
 const { HttpError } = require('../services/httpError');
 
 const { ACCOUNT_STATUSES } = User;
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const toDto = (u) => ({
+const toDto = (u, studentType = null) => ({
   user_id: u._id, full_name: u.full_name, guc_email: u.guc_email, role: u.role,
+  student_type: studentType, // 'NORMAL' | 'ADVISING' for students (from their profile), else null
   account_status: u.account_status, updated_at: u.updated_at,
 });
 
@@ -19,7 +21,11 @@ async function listUsers(req, res) {
   const filter = rx ? { $or: [{ full_name: rx }, { guc_email: rx }] } : {};
   const users = await User.find(filter).select('full_name guc_email role account_status updated_at')
     .sort({ full_name: 1 }).limit(200).lean();
-  res.json({ users: users.map(toDto), total: await User.countDocuments(filter) });
+  const studentIds = users.filter((u) => u.role === 'STUDENT').map((u) => u._id);
+  const profiles = studentIds.length
+    ? await StudentProfile.find({ _id: { $in: studentIds } }).select('student_type').lean() : [];
+  const typeOf = new Map(profiles.map((p) => [p._id, p.student_type]));
+  res.json({ users: users.map((u) => toDto(u, typeOf.get(u._id) ?? null)), total: await User.countDocuments(filter) });
 }
 
 // PATCH /api/admin/users/:id/status   body: { "account_status": "ACTIVE" | "DEACTIVATED" }

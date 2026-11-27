@@ -4,7 +4,7 @@
 //   Req 79 validation issues                            Req 80 mark Ready for Student Review
 // Slot assignment (Req 75-78) is Person 5's part: the "Slots" button of a course opens DraftSlotPicker.jsx.
 // Processing and reopening (Req 81-82, Person 5) are the "Process and reopen" card, DraftProcessCard.jsx.
-import { useCallback, useEffect, useState } from 'react';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import WeeklyCalendar from '../../../components/Offerings/WeeklyCalendar';
 import '../../../components/Offerings/offerings.css';
 import api, { errorMessage } from '../api/api';
@@ -127,7 +127,7 @@ function AddCourses({ studentRef, termId, version, editable, onChanged }) {
   );
 }
 
-export function DraftSchedulePanel({ studentRef }) {
+export function DraftSchedulePanel({ studentRef, onStatusChange }) {
   const [termId, setTermId] = useState('');
   const view = useApi(`${BASE}/${studentRef}`, termId ? { termId } : undefined);
   const [data, setData] = useState(null);
@@ -135,6 +135,15 @@ export function DraftSchedulePanel({ studentRef }) {
   const [slotsFor, setSlotsFor] = useState(null); // course code whose slots are open (Req 75-78)
   useEffect(() => { setTermId(''); setSlotsFor(null); }, [studentRef]);
   useEffect(() => { if (view.data) { setData(view.data); setNotes(view.data.draft?.notes ?? ''); } }, [view.data]);
+  // When an action here changes the student's workflow status (draft created, ready for review, processed, ...), tell
+  // the page around it, so the student's details and the list above show the new status without a reload.
+  const lastStatus = useRef(null);
+  useEffect(() => {
+    const status = data?.workflow_status;
+    if (!status) return;
+    if (lastStatus.current && lastStatus.current !== status) onStatusChange?.(status);
+    lastStatus.current = status;
+  }, [data?.workflow_status]); // eslint-disable-line react-hooks/exhaustive-deps
   const apply = useCallback((d) => { if (d?.term) { setData(d); setNotes(d.draft?.notes ?? ''); } }, []);
   const [state, run, setState] = useAction(apply);
   // A change made from "Add a course" shows its own message there, so the old one up here is cleared.

@@ -27,6 +27,33 @@ async function offeringsUsing(course) {
   return db.collection('course_offerings').countDocuments({ $or: [{ course_code: course.course_code }, { course_id: course._id }] });
 }
 
+// Everything that stores a course code. A course used by any of these keeps its code (Req 20).
+const CODE_REFERENCES = [
+  ['AcademicRecord', 'course_code', 'academic record(s)'],
+  ['AdvisingSchedule', 'entries.course_code', 'student schedule(s)'],
+  ['ScheduleTemplate', 'entries.course_code', 'standard schedule(s)'],
+  ['ExtraHoursRequest', 'course_code', 'extra-hours request(s)'],
+  ['ExitExamRequest', 'course_code', 'exit-exam request(s)'],
+  ['ScheduleRequest', 'course_code', 'schedule change request(s)'],
+  ['MandatoryRemovalRequest', 'courseCode', 'mandatory-course removal request(s)'],
+  ['MandatorySelection', 'courseCodes', 'mandatory-course selection(s)'],
+];
+async function courseReferences(course) {
+  const uses = [];
+  const dependents = await Course.find({ prerequisites: course.course_code }).lean();
+  if (dependents.length) uses.push(`the prerequisites of ${dependents.map((c) => c.course_code).sort().join(', ')}`);
+  const offerings = await offeringsUsing(course);
+  if (offerings) uses.push(`${offerings} course offering(s)`);
+  for (const [file, path, label] of CODE_REFERENCES) {
+    const M = require(`../models/${file}`);
+    // Without a database connection (unit/API tests) only models the test replaced in memory can be asked.
+    if (mongoose.connection.readyState !== 1 && !Object.hasOwn(M, 'countDocuments')) continue;
+    const n = await M.countDocuments({ [path]: course.course_code });
+    if (n) uses.push(`${n} ${label}`);
+  }
+  return uses;
+}
+
 // GET /api/catalogue/courses?search=&major=&type=&semester=&season=   (Req 19)
 async function listCourses(req, res, next) {
   try {
@@ -82,15 +109,25 @@ async function createCourse(req, res, next) {
 async function updateCourse(req, res, next) {
   try {
     const existing = await findByCode(req.params.code);
-    if (req.body.course_code && normalizeCode(req.body.course_code) !== existing.course_code) {
-      throw new HttpError(400, 'The course code cannot be changed', { errors: { course_code: 'The course code cannot be changed. Delete the course and create it again with the new code.' } });
+    const newCode = req.body.course_code ? normalizeCode(req.body.course_code) : existing.course_code;
+    if (newCode !== existing.course_code) {
+      // Req 20: the code may change only while nothing points at it yet; offerings, records and requests store the
+      // code itself, so renaming a course in use would cut those links.
+      if (await Course.findOne({ course_code: newCode }).lean()) {
+        throw new HttpError(409, `${newCode} already exists`, { errors: { course_code: `${newCode} is already in the catalogue` } });
+      }
+      const uses = await courseReferences(existing);
+      if (uses.length) {
+        const message = `${existing.course_code} cannot be renamed because it is used by ${uses.join(', ')}. Only a course that is not used anywhere yet can get a new code.`;
+        throw new HttpError(409, message, { errors: { course_code: message } });
+      }
     }
-    const merged = { ...existing, ...req.body, course_code: existing.course_code };
+    const merged = { ...existing, ...req.body, course_code: newCode };
     const result = validateCourse(merged, { knownCodes: await knownCodes() });
     if (!result.ok) throw new HttpError(400, 'Please fix the highlighted fields', { errors: result.errors });
     const v = result.value;
 
-    const graph = new Map((await Course.find({}).lean()).map((c) => [c.course_code, c.prerequisites || []]));
+    const graph = new Map((await Course.find({ _id: { $ne: existing._id } }).lean()).map((c) => [c.course_code, c.prerequisites || []]));
     graph.set(v.course_code, v.prerequisites);
     const cycle = findCycle(graph);
     if (cycle) throw new HttpError(400, 'Prerequisites form a loop', { errors: { prerequisites: `Prerequisites form a loop: ${cycle.join(' -> ')}` } });

@@ -1,12 +1,34 @@
 // Req 5: view in-app notifications (newest first) and mark them as read.
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { errorMessage, formatDateTime } from '../Catalogue/api';
 import './account.css';
+
+// The page a notification is about, for the signed-in role (null when there is nothing to open). Notifications are
+// stored as text only, so the topic is read from the message; the first matching rule wins.
+const LINKS = [
+  [/refund|deferred charge|cancellation|financial/i, { COORDINATOR: '/financial-records', ADMIN: '/financial-records', STUDENT: '/payments' }],
+  [/extra[- ]hours/i, { ADVISOR: '/extra-hours', COORDINATOR: '/extra-hours', STUDENT: '/extra-hours' }],
+  [/slot[- ]change/i, { ADVISOR: '/slot-changes', COORDINATOR: '/slot-changes', STUDENT: '/schedule' }],
+  [/graduation plan/i, { ADVISOR: '/graduation-plans', COORDINATOR: '/graduation-plans', STUDENT: '/graduation' }],
+  [/exit[- ]exam/i, { ADVISOR: '/exit-exams', COORDINATOR: '/exit-exams', STUDENT: '/graduation' }],
+  [/removal request/i, { ADVISOR: '/removal-requests', COORDINATOR: '/removal-requests' }],
+  [/swap/i, { STUDENT: '/swap-groups' }],
+  [/assigned|advising student/i, { ADVISOR: '/advising-students' }],
+  [/your advisor|is now your advisor/i, { STUDENT: '/my-advising' }],
+  [/schedule/i, { STUDENT: '/schedule', COORDINATOR: '/pending-work', ADVISOR: '/advising-students' }],
+];
+export function notificationLink(message, role) {
+  for (const [pattern, byRole] of LINKS) if (pattern.test(message)) return byRole[role] ?? null;
+  return null;
+}
 
 export default function Notifications() {
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [role, setRole] = useState(null);
+  useEffect(() => { api.get('/auth/me').then((res) => setRole(res.data.user?.role ?? null)).catch(() => {}); }, []);
 
   useEffect(() => {
     let active = true;
@@ -44,10 +66,16 @@ export default function Notifications() {
               <p className="acc-note-text">{n.message}</p>
               <p className="acc-note-time">{formatDateTime(n.created_at)}</p>
             </div>
-            {!n.is_read && (
-              <button className="acc-btn" disabled={busyId === n.notification_id}
-                onClick={() => markRead(n.notification_id)}>Mark as read</button>
-            )}
+            <div className="acc-note-actions">
+              {role && notificationLink(n.message, role) && (
+                <Link className="acc-btn acc-btn-ghost" to={notificationLink(n.message, role)}
+                  onClick={() => { if (!n.is_read) markRead(n.notification_id); }}>Open</Link>
+              )}
+              {!n.is_read && (
+                <button className="acc-btn" disabled={busyId === n.notification_id}
+                  onClick={() => markRead(n.notification_id)}>Mark as read</button>
+              )}
+            </div>
           </li>
         ))}
       </ul>

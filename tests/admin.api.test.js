@@ -53,6 +53,8 @@ test('lists and searches users without exposing secrets', async () => {
   assert.equal(all.total, 3);
   assert.deepEqual(all.users.map((u) => u.full_name), ['Ahmed Saeed', 'Amr Hassan', 'Sara Ibrahim']);
   assert.ok(!JSON.stringify(all).includes('password'));
+  // Students carry their type (Advising / Normal) so the Users page can tell them apart; staff have none
+  assert.deepEqual(all.users.map((u) => u.student_type), all.users.map((u) => (u.user_id === sara._id ? 'ADVISING' : null)));
   const found = (await request(app).get('/api/admin/users?search=sara.ib').set(auth(admin))).body;
   assert.deepEqual(found.users.map((u) => u.user_id), [sara._id]);
   assert.equal((await request(app).get('/api/admin/users?search=.*').set(auth(admin))).body.total, 0); // regex is escaped

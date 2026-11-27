@@ -123,7 +123,7 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
             </p>
           </div>
           <div className="off-actions">
-            {isAdmin && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setEditing(selected)}>Edit</button>}
+            {isAdmin && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => { setMessage(''); setError(''); setEditing(selected); }}>Edit</button>}
             {isAdmin && <button className="off-btn off-btn-danger off-btn-small" disabled={busy} onClick={() => removeOffering(selected)}>Delete</button>}
             <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setSelected(null)}>Close</button>
           </div>
@@ -185,7 +185,7 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
           </p>
         </div>
         {isAdmin && !editing && (
-          <button className="off-btn" onClick={() => { setEditing('new'); setSelected(null); }}>+ New offering</button>
+          <button className="off-btn" onClick={() => { setMessage(''); setError(''); setEditing('new'); setSelected(null); }}>+ New offering</button>
         )}
       </div>
 
@@ -194,7 +194,7 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
 
       <div className="off-filters">
         <label className="off-field">Academic term
-          <select className="off-input" value={termId} onChange={(e) => { setTermId(e.target.value); setSourceTerm(''); setCopyResult(null); setSelected(null); setEditing(null); }}>
+          <select className="off-input" value={termId} onChange={(e) => { setTermId(e.target.value); setSourceTerm(''); setCopyResult(null); setSelected(null); setEditing(null); setMessage(''); setError(''); }}>
             {options.terms.map((t) => <option key={t._id} value={t._id}>{t.name}</option>)}
           </select>
         </label>

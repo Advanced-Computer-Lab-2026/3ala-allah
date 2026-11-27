@@ -98,7 +98,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
           </p>
         </div>
         {isCoordinator && !editing && (
-          <button className="off-btn" onClick={() => { setEditing('new'); setSelected(null); }}>+ New standard schedule</button>
+          <button className="off-btn" onClick={() => { setMessage(''); setError(''); setEditing('new'); setSelected(null); }}>+ New standard schedule</button>
         )}
       </div>
 
@@ -192,7 +192,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
               </p>
             </div>
             <div className="off-actions">
-              {isCoordinator && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setEditing(selected)}>Edit</button>}
+              {isCoordinator && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => { setMessage(''); setError(''); setEditing(selected); }}>Edit</button>}
               {isCoordinator && <button className="off-btn off-btn-danger off-btn-small" disabled={busy} onClick={() => remove(selected)}>Delete</button>}
               <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setSelected(null)}>Close</button>
             </div>

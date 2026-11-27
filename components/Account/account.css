@@ -35,3 +35,8 @@
 .acc-table td { padding: 10px 14px; border-top: 1px solid var(--gray-100); }
 .acc-table .acc-right { text-align: right; }
 @media (max-width: 560px) { .acc-row { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Notification actions: "Open" goes to the page the notification is about. */
+.acc-note-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.acc-btn.acc-btn-ghost { background: #fff; color: var(--primary-700); border: 1px solid var(--gray-300); text-decoration: none; display: inline-block; }
+.acc-btn.acc-btn-ghost:hover { background: var(--gray-100); }

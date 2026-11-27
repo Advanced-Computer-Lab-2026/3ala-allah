@@ -4,6 +4,11 @@ import api, { errorMessage } from '../Catalogue/api';
 import './account.css';
 
 const ROLE_LABEL = { ADMIN: 'Administrator', COORDINATOR: 'Coordinator', ADVISOR: 'Advisor', STUDENT: 'Student' };
+const STUDENT_TYPE_LABEL = { ADVISING: 'Advising', NORMAL: 'Normal' };
+const roleLabel = (u) => {
+  const role = ROLE_LABEL[u.role] ?? u.role;
+  return u.role === 'STUDENT' && STUDENT_TYPE_LABEL[u.student_type] ? `${role} (${STUDENT_TYPE_LABEL[u.student_type]})` : role;
+};
 
 export default function AdminUserManagement() {
   const [users, setUsers] = useState(null);
@@ -61,8 +66,8 @@ export default function AdminUserManagement() {
                 <tr key={u.user_id}>
                   <td>{u.full_name}</td>
                   <td>{u.guc_email}</td>
-                  <td>{ROLE_LABEL[u.role] ?? u.role}</td>
-                  <td><span className={`acc-badge ${active ? 'acc-active' : 'acc-deactivated'}`}>{u.account_status}</span></td>
+                  <td>{roleLabel(u)}</td>
+                  <td><span className={`acc-badge ${active ? 'acc-active' : 'acc-deactivated'}`}>{active ? 'Active' : 'Deactivated'}</span></td>
                   <td className="acc-right">
                     <button className={`acc-btn ${active ? 'acc-danger' : 'acc-success'}`}
                       disabled={busyId === u.user_id || (isMe && active)}

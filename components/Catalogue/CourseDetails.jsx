@@ -23,7 +23,7 @@ export default function CourseDetails({ code, onEdit, onDeleted, onClose, onOpen
 
   if (!data) return <div className="cat-card">{error ? <div className="cat-error">{error}</div> : <div className="cat-state">Loading…</div>}</div>;
   const c = data.course;
-  const plan = (c.curriculum || []).map((p) => `${p.major === 'CS' ? 'MET (CS)' : 'DMET'}: semester ${p.semester}`).join(' · ');
+  const plan = (c.curriculum || []).map((p) => `${p.major}: semester ${p.semester}`).join(' · ');
 
   return (
     <div className="cat-card">
@@ -38,7 +38,7 @@ export default function CourseDetails({ code, onEdit, onDeleted, onClose, onOpen
       <dl className="cat-details">
         <dt>Credit hours</dt><dd>{c.credit_hours}</dd>
         <dt>Course type</dt><dd>{TYPE_LABEL[c.course_type] || c.course_type}</dd>
-        <dt>Faculty / major</dt><dd>{(c.majors || []).map((m) => (m === 'CS' ? 'MET (CS)' : m)).join(', ')}</dd>
+        <dt>Faculty / major</dt><dd>{(c.majors || []).join(', ')}</dd>
         <dt>Recommended semester</dt><dd>{c.recommended_semester}{new Set((c.curriculum || []).map((p) => p.semester)).size > 1 && <span className="cat-muted cat-small"> ({plan})</span>}</dd>
         <dt>Offering season</dt><dd>{SEASON_LABEL[c.offering_season] || c.offering_season}</dd>
         <dt>Prerequisites</dt>

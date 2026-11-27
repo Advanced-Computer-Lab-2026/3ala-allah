@@ -119,6 +119,19 @@ async function createRequest({ profile, user, advisorId, body = {} }) {
   if (failed.courseCode !== courseCode) {
     throw new HttpError(400, `${courseCode} is not this student's remaining failed course (${failed.courseCode}).`, { errors: { courseCode: 'Not the failed course.' } });
   }
+  // Req 108: "not offered" must be true. The plan terms are the next Winter, Spring and Summer; a course counts as
+  // offered in a term by that term's published offerings, or by its catalogue season when nothing is published yet.
+  if (reasonType === 'NOT_OFFERED') {
+    const plans = require('./graduationPlans'); // required here: graduationPlans reads exit exams too
+    const { isOffered } = require('./graduationRules');
+    const terms = await plans.termContext(await plans.newPlanTerms(), profile);
+    const offeredIn = terms.find((t) => isOffered(failed, t, t.published));
+    if (offeredIn) {
+      const message = `${failed.courseCode} is offered in ${offeredIn.label}, so "not offered" does not apply. `
+        + 'Choose "No valid placement" or "Other reason" and explain why.';
+      throw new HttpError(400, message, { errors: { reasonType: message } });
+    }
+  }
 
   let created;
   try {
