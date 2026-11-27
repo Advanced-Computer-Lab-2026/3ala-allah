@@ -19,6 +19,7 @@ const Course = require('../models/Course');
 const CourseOffering = require('../models/CourseOffering');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const GroupAssignment = require('../models/GroupAssignment');
+const AuthSession = require('../models/AuthSession');
 const { createSessions } = require('./helpers/session');
 
 const EVENTS_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
@@ -210,8 +211,12 @@ async function connect(user) {
   const cookie = res.headers['set-cookie'].find((c) => c.startsWith(`${COOKIE}=`));
   return { res, params: new URL(res.body.url).searchParams, cookie: cookie.split(';')[0] };
 }
-const callback = (user, query, cookie) => {
-  const req = request(app).get(`${CALLBACK}?${new URLSearchParams(query)}`).set(auth(user));
+/**
+ * Google's redirect back, as a browser sends it: the login cookie is SameSite=Strict, so it is NOT sent on a redirect
+ * coming from accounts.google.com. Only the calendar state cookie (SameSite=Lax) arrives, so no login is sent here.
+ */
+const callback = (query, cookie) => {
+  const req = request(app).get(`${CALLBACK}?${new URLSearchParams(query)}`);
   return cookie ? req.set('Cookie', cookie) : req;
 };
 
@@ -292,19 +297,31 @@ test('routes: the callback refuses a wrong state, a missing cookie or a missing 
   withGoogle(t);
   const calls = fakeFetch(t, () => ({ status: 500 }));
   const { params, cookie } = await connect(sara);
-  await callback(sara, { state: 'not-the-state', code: 'abc' }, cookie).expect(302).expect('Location', '/schedule?calendar=cancelled');
-  await callback(sara, { state: params.get('state') }, cookie).expect(302).expect('Location', '/schedule?calendar=cancelled');
-  await callback(sara, { state: params.get('state'), code: 'abc' }).expect(302).expect('Location', '/schedule?calendar=failed');
+  await callback({ state: 'not-the-state', code: 'abc' }, cookie).expect(302).expect('Location', '/schedule?calendar=cancelled');
+  await callback({ state: params.get('state') }, cookie).expect(302).expect('Location', '/schedule?calendar=cancelled');
+  await callback({ state: params.get('state'), code: 'abc' }).expect(302).expect('Location', '/schedule?calendar=failed');
+  await callback({ state: params.get('state'), code: 'abc' }, `${COOKIE}=forged.jwt.value`).expect(302).expect('Location', '/schedule?calendar=failed');
   assert.equal(calls.length, 0);
 });
 
-test('routes: the state cookie belongs to the session that started the connection', async (t) => {
+test('routes: the callback needs the login session that started the sync to still be valid', async (t) => {
   withGoogle(t);
   const calls = fakeFetch(t, () => ({ status: 500 }));
-  const { params, cookie } = await connect(sara);
-  const other = await makeUser('Other Normal', 'STUDENT', 'NORMAL');
-  await callback(other, { state: params.get('state'), code: 'abc' }, cookie).expect(302).expect('Location', '/schedule?calendar=cancelled');
-  assert.equal(calls.length, 0);
+  const student = await makeUser('Leaving Normal', 'STUDENT', 'NORMAL');
+  await GroupAssignment.create({ student_id: student._id, term_id: (await AcademicTerm.findOne().lean())._id,
+    template_id: (await ScheduleTemplate.findOne().lean())._id, major: 'CS', semester: 3, study_group: '1' });
+
+  // Logged out (session removed) between clicking Sync and coming back from Google.
+  let { params, cookie } = await connect(student);
+  await AuthSession.deleteMany({ user_id: student._id });
+  await callback({ state: params.get('state'), code: 'abc' }, cookie).expect(302).expect('Location', '/schedule?calendar=failed');
+
+  // Deactivated by the Administrator in the meantime.
+  await signIn(student);
+  ({ params, cookie } = await connect(student));
+  await User.updateOne({ _id: student._id }, { $set: { account_status: 'DEACTIVATED' } });
+  await callback({ state: params.get('state'), code: 'abc' }, cookie).expect(302).expect('Location', '/schedule?calendar=failed');
+  assert.equal(calls.length, 0); // nothing was sent to Google
 });
 
 test('routes: a successful callback exchanges the code with the PKCE verifier and writes every slot to the calendar', async (t) => {
@@ -315,7 +332,7 @@ test('routes: a successful callback exchanges the code with the PKCE verifier an
     if (method === 'GET') return { body: { items: [] } };
     return { status: 200 };
   });
-  const res = await callback(sara, { state: params.get('state'), code: 'auth-code-789' }, cookie).expect(302);
+  const res = await callback({ state: params.get('state'), code: 'auth-code-789' }, cookie).expect(302);
   assert.equal(res.headers.location, '/schedule?calendar=synced');
   assert.match(res.headers['set-cookie'].find((c) => c.startsWith(`${COOKIE}=`)), /Expires=Thu, 01 Jan 1970/); // used once
 
@@ -351,8 +368,8 @@ test('routes: when Google refuses the code or the calendar write fails, the stud
     return { status: 403 };
   });
   let { params, cookie } = await connect(sara);
-  await callback(sara, { state: params.get('state'), code: 'bad' }, cookie).expect(302).expect('Location', '/schedule?calendar=failed');
+  await callback({ state: params.get('state'), code: 'bad' }, cookie).expect(302).expect('Location', '/schedule?calendar=failed');
   scenario = 'write';
   ({ params, cookie } = await connect(sara));
-  await callback(sara, { state: params.get('state'), code: 'good' }, cookie).expect(302).expect('Location', '/schedule?calendar=failed');
+  await callback({ state: params.get('state'), code: 'good' }, cookie).expect(302).expect('Location', '/schedule?calendar=failed');
 });

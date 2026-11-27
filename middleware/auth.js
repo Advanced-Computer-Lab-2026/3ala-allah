@@ -16,21 +16,28 @@ async function protect(req, res, next) {
     return res.status(401).json({ message: 'Invalid or expired session.' });
   }
   try {
-    const session = await AuthSession.findOne({ _id: payload.jti, user_id: payload.id,
-      expires_at: { $gt: new Date() } }).select('+credential_hash').lean();
-    if (!session) return res.status(401).json({ message: 'Please log in again.' });
-    const user = await User.findById(payload.id).select('+password_hash').lean();
-    if (!user || user.account_status !== 'ACTIVE') {
-      return res.status(401).json({ message: 'Account is not active.' });
-    }
-    if (session.credential_hash !== hashCode(user._id, user.password_hash, req.app.locals.auth.secret)) {
-      return res.status(401).json({ message: 'Please log in again.' });
-    }
-    delete user.password_hash;
-    req.user = user;
-    req.authSession = session;
+    const result = await loadSession(payload.id, payload.jti, req.app.locals.auth.secret);
+    if (result.error) return res.status(401).json({ message: result.error });
+    req.user = result.user;
+    req.authSession = result.session;
     next();
   } catch (error) { next(error); }
+}
+
+/**
+ * The checks every signed-in request passes: the login session exists and has not expired, the account is active, and
+ * the password has not changed since the session started. Returns { user, session } or { error } (the 401 message).
+ * Also used where the login cookie cannot be sent, such as the Google Calendar callback (routes/calendarRoutes.js).
+ */
+async function loadSession(userId, sessionId, secret) {
+  const session = await AuthSession.findOne({ _id: sessionId, user_id: userId,
+    expires_at: { $gt: new Date() } }).select('+credential_hash').lean();
+  if (!session) return { error: 'Please log in again.' };
+  const user = await User.findById(userId).select('+password_hash').lean();
+  if (!user || user.account_status !== 'ACTIVE') return { error: 'Account is not active.' };
+  if (session.credential_hash !== hashCode(user._id, user.password_hash, secret)) return { error: 'Please log in again.' };
+  delete user.password_hash;
+  return { user, session };
 }
 
 const requireRole = (...roles) => (req, res, next) => {
@@ -39,4 +46,4 @@ const requireRole = (...roles) => (req, res, next) => {
   next();
 };
 
-module.exports = { protect, requireRole };
+module.exports = { protect, requireRole, loadSession };
