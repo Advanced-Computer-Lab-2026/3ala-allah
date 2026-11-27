@@ -165,12 +165,16 @@ export function DraftSchedulePanel({ studentRef }) {
         <ErrorText>{state.err}</ErrorText>
         {data.can_create
           ? <p className="mb-4 text-sm text-gray-700">There is no schedule for {data.term.name} yet. Create an open draft, then add the courses.</p>
-          : <Alert tone="warning">A new draft cannot be created while the schedule is “{data.workflow_status}”.</Alert>}
+          : data.can_change === false
+            ? <Alert tone="info">There is no schedule for {data.term.name} yet. Only the student's assigned Advisor or a Coordinator can create it.</Alert>
+            : <Alert tone="warning">A new draft cannot be created while the schedule is “{data.workflow_status}”.</Alert>}
         <h3 className="mb-2 text-sm font-semibold text-gray-900">Scheduling preferences</h3>
         <div className="mb-4"><Preferences list={data.preferences} /></div>
-        <Button disabled={!data.can_create || state.busy} onClick={() => run(() => api.post(`${BASE}/${studentRef}`, { termId: tid }), 'Draft created.')}>
-          Create draft schedule
-        </Button>
+        {data.can_change !== false && (
+          <Button disabled={!data.can_create || state.busy} onClick={() => run(() => api.post(`${BASE}/${studentRef}`, { termId: tid }), 'Draft created.')}>
+            Create draft schedule
+          </Button>
+        )}
       </Card>
     );
   }
@@ -194,7 +198,13 @@ export function DraftSchedulePanel({ studentRef }) {
         </p>
         <ErrorText>{state.err}</ErrorText>
         <Alert tone="success">{state.ok}</Alert>
-        {!d.editable && <Alert tone="info">The schedule is “{data.workflow_status}”, so it is read-only here.</Alert>}
+        {!d.editable && (
+          <Alert tone="info">
+            {data.can_change === false
+              ? 'Only the student\'s assigned Advisor or a Coordinator can change this schedule, so it is read-only here.'
+              : `The schedule is “${data.workflow_status}”, so it is read-only here.`}
+          </Alert>
+        )}
         <CreditHours c={d.credit_hours} />
 
         <h3 className="mb-2 text-sm font-semibold text-gray-900">Courses</h3>

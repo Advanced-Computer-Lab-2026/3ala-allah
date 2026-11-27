@@ -222,7 +222,7 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
         </label>
       </div>
       {isAdmin && term && (
-        <details className="off-filters">
+        <details className="off-card off-duplicate">
           <summary>Duplicate offerings from a previous term</summary>
           <form onSubmit={(event) => {
             event.preventDefault();

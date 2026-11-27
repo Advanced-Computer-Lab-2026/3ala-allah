@@ -4,6 +4,7 @@
 //
 // Coordinator page. Administrators and Advisors may open it read-only.
 import React, { useEffect, useMemo, useState } from 'react';
+import useScrollIntoView from './useScrollIntoView';
 import api, { errorMessage, courseStyle } from './api';
 import TemplateForm from './TemplateForm';
 import GroupStudents from './GroupStudents';
@@ -23,6 +24,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const detailsRef = useScrollIntoView([selected?._id]); // the details open below the whole list
 
   const term = useMemo(() => options?.terms.find((t) => t._id === termId) ?? null, [options, termId]);
 
@@ -180,7 +182,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
       </div>
 
       {selected && (
-        <div className="off-card">
+        <div ref={detailsRef} className="off-card">
           <div className="off-header">
             <div>
               <h3 className="off-title">{selected.label}</h3>

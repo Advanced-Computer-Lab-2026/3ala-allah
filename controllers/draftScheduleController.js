@@ -6,7 +6,7 @@ const viewer = (req) => ({ role: req.user.role, _id: req.user._id });
 const ref = (req) => ({ studentRef: req.params.studentRef, termId: req.query.termId || req.body?.termId });
 
 // GET    /api/draft-schedules/:studentRef?termId=                      the draft, credit hours, issues, preferences (Req 62, 73, 74, 79)
-async function getDraft(req, res) { res.json(await drafts.getDraft(ref(req))); }
+async function getDraft(req, res) { res.json(await drafts.getDraft({ ...ref(req), viewer: viewer(req) })); }
 // POST   /api/draft-schedules/:studentRef   { termId? }                create an open draft (Req 62)
 async function createDraft(req, res) { res.status(201).json(await drafts.createDraft({ ...ref(req), viewer: viewer(req) })); }
 // GET    /api/draft-schedules/:studentRef/eligible-courses?termId=     courses that can be added, and why the others cannot (Req 71)

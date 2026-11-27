@@ -5,6 +5,7 @@
 // because other records point at them.
 import React, { useState } from 'react';
 import api, { errorMessage, fieldErrors, DAYS, DAY_LABEL, TYPE_LABEL } from './api';
+import useScrollIntoView from './useScrollIntoView';
 
 const MAJORS = ['CS', 'DMET'];
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -23,6 +24,7 @@ export default function OfferingForm({ term, options, offering, onSaved, onCance
   const [error, setError] = useState('');
   const [clashes, setClashes] = useState([]);
   const [saving, setSaving] = useState(false);
+  const formRef = useScrollIntoView([offering?._id ?? 'new', error]); // the form opens at the top of the page
 
   const setSlot = (index, key) => (e) =>
     setSlots((list) => list.map((s, i) => (i === index ? { ...s, [key]: e.target.value } : s)));
@@ -62,7 +64,7 @@ export default function OfferingForm({ term, options, offering, onSaved, onCance
   };
 
   return (
-    <form className="off-card" onSubmit={save} noValidate>
+    <form ref={formRef} className="off-card" onSubmit={save} noValidate>
       <h3>{editing ? `Edit ${offering.course_code}` : 'New course offering'} — {term.name}</h3>
       {error && <div className="off-error">{error}</div>}
       {clashes.length > 1 && (

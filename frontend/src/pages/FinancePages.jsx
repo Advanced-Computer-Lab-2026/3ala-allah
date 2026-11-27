@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import api, { errorMessage } from '../api/api';
 import {
-  Badge, Button, Card, Details, ErrorText, Loading, Muted, OkText, Page, Pager, Table, fmtDate, fmtDateTime, inputClass, useApi,
+  Badge, Button, Card, Details, ErrorText, Loading, Muted, OkText, Page, Pager, Table, fmtDate, fmtDateTime, inputClass, titleCase, useApi,
 } from '../ui';
 
 const BASE = '/extra-hours-finance';
@@ -168,7 +168,7 @@ function RecordDetails({ id, onClose, onChanged }) {
               ['Date', fmtDateTime(r.date)],
               ['Status', <FinanceStatus record={r} />],
               r.failure_reason && ['Failure reason', r.failure_reason],
-              r.request && ['Request status', r.request.status.toLowerCase().replace(/_/g, ' ')],
+              r.request && ['Request status', titleCase(r.request.status)],
               r.request && ['Extra hours active', r.request.extra_hours_active ? 'Yes' : 'No'],
             ]} />
             <div>

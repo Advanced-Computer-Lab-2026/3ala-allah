@@ -4,7 +4,7 @@
 .off-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .off-header h2 { margin: 0 0 4px; font-size: 1.5rem; }
 .off-title { margin: 16px 0 8px; font-size: 1.05rem; }
-.off-card { background: #fff; border: 1px solid var(--gray-200); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
+.off-card { background: #fff; border: 1px solid var(--gray-200); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; scroll-margin-top: 140px; } /* clears the sticky top navigation when scrolled into view */
 .off-card h3 { margin: 0 0 12px; font-size: 1.05rem; }
 .off-muted { color: var(--gray-600); }
 .off-small { font-size: 0.82rem; }
@@ -21,6 +21,9 @@
 .off-input-tiny { padding: 5px 7px; font-size: 0.85rem; width: 86px; }
 .off-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
 .off-grow { flex: 1 1 240px; }
+.off-duplicate { padding: 10px 16px; }
+.off-duplicate summary { cursor: pointer; font-weight: 500; }
+.off-duplicate form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
 
 .off-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px 16px; margin-bottom: 14px; }
 .off-span-2 { grid-column: span 2; }

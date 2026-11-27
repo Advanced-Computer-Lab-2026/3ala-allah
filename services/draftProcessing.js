@@ -59,15 +59,17 @@ async function processBlockers(ctx) {
 }
 
 /** What the Draft schedule tab needs to show the Process / Reopen actions. */
-async function finalState({ studentRef, termId }) {
+async function finalState({ studentRef, termId, viewer }) {
   const ctx = await drafts.loadContext(studentRef, termId);
   const blockers = await processBlockers(ctx);
+  const canChange = viewer ? drafts.canEdit(viewer, ctx.profile) : true; // a non-assigned Advisor only looks
   return {
     workflow_status: ctx.status,
     has_schedule: Boolean(ctx.schedule),
-    can_process: Boolean(ctx.schedule) && blockers.length === 0,
+    can_change: canChange,
+    can_process: canChange && Boolean(ctx.schedule) && blockers.length === 0,
     process_blockers: blockers,
-    can_reopen: Boolean(ctx.schedule) && ctx.status === 'Processed',
+    can_reopen: canChange && Boolean(ctx.schedule) && ctx.status === 'Processed',
   };
 }
 

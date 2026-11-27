@@ -107,7 +107,7 @@ export function StudentDirectoryPage({ role }) {
           <div className="flex flex-wrap gap-2">
             <Select label="Type" value={filters.studentType} onChange={set('studentType')} options={o.studentTypes} />
             <Select label="Advisor" value={filters.advisor} onChange={set('advisor')} options={[{ value: 'none', label: 'No advisor' }, ...o.advisors]} />
-            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors)} />
+            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors).map((m) => (m.value === 'UNDECLARED' ? { ...m, label: 'Undeclared' } : m))} />
             <Select label="Semester" value={filters.semester} onChange={set('semester')} options={plain(o.semesters)} />
             <Select label="Standing" value={filters.standing} onChange={set('standing')} options={plain(o.standings)} />
             <Select label="Workflow status" value={filters.status} onChange={set('status')} options={plain(statuses)} />
@@ -205,7 +205,7 @@ export function AdvisorDirectoryPage() {
           <div className="flex flex-wrap gap-2">
             <Select label="Advisor" value={filters.advisor} onChange={set('advisor')}
               options={[{ value: 'me', label: 'My assigned students' }, ...o.advisors.filter((a) => !a.isMe), { value: 'none', label: 'No advisor' }]} />
-            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors)} />
+            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors).map((m) => (m.value === 'UNDECLARED' ? { ...m, label: 'Undeclared' } : m))} />
             <Select label="Advising reason" value={filters.advisingReason} onChange={set('advisingReason')} options={opts(o.advisingReasons)} />
             <Select label="Schedule status" value={filters.scheduleStatus} onChange={set('scheduleStatus')} options={plain(o.scheduleStatuses)} />
             <Select label="Pending request" value={filters.pendingRequestType} onChange={set('pendingRequestType')} options={opts(o.pendingRequestTypes)} />

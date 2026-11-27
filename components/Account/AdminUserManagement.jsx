@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import api, { errorMessage } from '../Catalogue/api';
 import './account.css';
 
+const ROLE_LABEL = { ADMIN: 'Administrator', COORDINATOR: 'Coordinator', ADVISOR: 'Advisor', STUDENT: 'Student' };
+
 export default function AdminUserManagement() {
   const [users, setUsers] = useState(null);
   const [search, setSearch] = useState('');
@@ -59,7 +61,7 @@ export default function AdminUserManagement() {
                 <tr key={u.user_id}>
                   <td>{u.full_name}</td>
                   <td>{u.guc_email}</td>
-                  <td>{u.role}</td>
+                  <td>{ROLE_LABEL[u.role] ?? u.role}</td>
                   <td><span className={`acc-badge ${active ? 'acc-active' : 'acc-deactivated'}`}>{u.account_status}</span></td>
                   <td className="acc-right">
                     <button className={`acc-btn ${active ? 'acc-danger' : 'acc-success'}`}

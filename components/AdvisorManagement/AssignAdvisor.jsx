@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import api, { errorMessage } from '../Catalogue/api';
 
-export default function AssignAdvisor() {
+export default function AssignAdvisor({ version = 0 }) {
   const [advisors, setAdvisors] = useState([]);
   const [studentNumber, setStudentNumber] = useState('');
   const [advisorId, setAdvisorId] = useState('');
@@ -12,7 +12,7 @@ export default function AssignAdvisor() {
   useEffect(() => {
     api.get('/advisors').then((r) => setAdvisors(r.data.filter((a) => a.advising_active && a.account_status === 'ACTIVE')))
       .catch((err) => setError(errorMessage(err)));
-  }, []);
+  }, [version]); // reloaded when an advisor is added or removed above
 
   const assign = async (e) => {
     e.preventDefault();
@@ -26,6 +26,7 @@ export default function AssignAdvisor() {
   return (
     <form className="assign-advisor" onSubmit={assign}>
       <h3>Assign advisor to student</h3>
+      <p className="adv-hint">Assigning a student who already has an advisor reassigns them; their schedule, requests and history are kept.</p>
       <input placeholder="Student ID (e.g. 52-1001)" value={studentNumber} onChange={(e) => setStudentNumber(e.target.value)} required />
       <select value={advisorId} onChange={(e) => setAdvisorId(e.target.value)} required>
         <option value="">Choose an advisor…</option>

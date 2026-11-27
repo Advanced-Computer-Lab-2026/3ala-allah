@@ -39,8 +39,18 @@ async function swapDeadlineOpen(termId) {
 function swapView(request, status = request.status) {
   return {
     _id: request._id, status, term_id: request.term_id, current_schedule: request.current_schedule,
-    desired_groups: request.desired_groups, created_at: request.created_at,
+    desired_groups: request.desired_groups, desired_template_ids: request.desired_template_ids, created_at: request.created_at,
   };
+}
+
+// Group numbers repeat across majors and semesters (CS group 2, DMET group 2), so lists show the full group name.
+const groupLabel = (t) => `${t.major} semester ${t.semester}, group ${t.study_group}`;
+async function addGroupLabels(views) {
+  const ids = [...new Set(views.flatMap((v) => v.desired_template_ids ?? []))];
+  const templates = new Map((await ScheduleTemplate.find({ _id: { $in: ids } }).select('major semester study_group').lean())
+    .map((t) => [t._id, groupLabel(t)]));
+  for (const v of views) v.desired_group_labels = (v.desired_template_ids ?? []).map((tid) => templates.get(tid)).filter(Boolean);
+  return views;
 }
 
 async function expireOpenSwap(studentId) {
@@ -100,6 +110,7 @@ async function listSwaps(req, res) {
     const expired = row.status === 'Open' && !(await swapDeadlineOpen(row.term_id));
     const view = swapView(row, expired ? 'Expired' : row.status);
     view.can_withdraw = row.student_id === id && view.status === 'Open';
+    view.completed_by_you = row.partner_id === id; // the viewer accepted someone else's request
     requests.push(view);
   }
   const eligible = [];
@@ -112,6 +123,7 @@ async function listSwaps(req, res) {
       if (theirs) eligible.push({ ...swapView(request), current_schedule: theirs.schedule });
     }
   }
+  await addGroupLabels([...requests, ...eligible]);
   res.json({ requests, eligible });
 }
 

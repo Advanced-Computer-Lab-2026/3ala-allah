@@ -47,9 +47,11 @@ async function loadStudent(studentRef) {
  * Any Advisor or Coordinator may OPEN any advising student (the Req 50-53 directory rule). Only the student's
  * assigned Advisor or a Coordinator may CHANGE the draft.
  */
+function canEdit(viewer, profile) {
+  return viewer?.role === 'COORDINATOR' || (viewer?.role === 'ADVISOR' && profile.assigned_advisor_id === viewer._id);
+}
 function assertCanEdit(viewer, profile) {
-  if (viewer.role === 'COORDINATOR') return;
-  if (viewer.role === 'ADVISOR' && profile.assigned_advisor_id === viewer._id) return;
+  if (canEdit(viewer, profile)) return;
   throw new HttpError(403, 'Only the student\'s assigned Advisor or a Coordinator can change this schedule.');
 }
 
@@ -179,10 +181,12 @@ function presentEntry(ctx, entry) {
   };
 }
 
-async function presentDraft(ctx) {
+async function presentDraft(ctx, viewer) {
   const s = ctx.schedule;
   const issues = issuesOf(ctx);
-  const editable = rules.EDITABLE_STATUSES.includes(ctx.status);
+  // Without a viewer (internal callers) only the status decides; with one, a non-assigned Advisor only looks.
+  const canChange = viewer ? canEdit(viewer, ctx.profile) : true;
+  const editable = canChange && rules.EDITABLE_STATUSES.includes(ctx.status);
   const savedBy = s?.last_saved_by ? await User.findById(s.last_saved_by).select('full_name').lean() : null;
   return {
     student: {
@@ -195,7 +199,8 @@ async function presentDraft(ctx) {
       .sort((a, b) => new Date(a.term_start) - new Date(b.term_start)).map((t) => ({ id: t._id, name: t.name })),
     workflow_status: ctx.status,
     preferences: presentPreferences(ctx.preferences), // Req 62: shown while the draft is created and edited
-    can_create: !s && rules.CREATABLE_STATUSES.includes(ctx.status),
+    can_change: canChange,
+    can_create: canChange && !s && rules.CREATABLE_STATUSES.includes(ctx.status),
     draft: s ? {
       id: s._id,
       version: s.version ?? 0,
@@ -244,8 +249,8 @@ const safely = async (label, fn) => {
 // ------------------------------------------------------------------------------------------------------- the actions
 
 /** GET: the draft (or why there is none yet), with the student's preferences. Req 62, 73, 74, 79. */
-async function getDraft({ studentRef, termId }) {
-  return presentDraft(await loadContext(studentRef, termId));
+async function getDraft({ studentRef, termId, viewer }) {
+  return presentDraft(await loadContext(studentRef, termId), viewer);
 }
 
 /** Req 62: create an open draft schedule. Preferences are optional and never block it. */
@@ -418,5 +423,5 @@ async function markReady({ studentRef, termId, body = {}, viewer }) {
 module.exports = {
   getDraft, createDraft, eligibleCourses, addCourse, removeCourse, creditHours, saveDraft, validation, markReady,
   // for Person 5 (slots, process, reopen) and Person 3 (mandatory courses), so the rules stay in one place:
-  loadContext, issuesOf, assertCanEdit, requireDraft, checkVersion, writeDraft,
+  loadContext, issuesOf, canEdit, assertCanEdit, requireDraft, checkVersion, writeDraft,
 };

@@ -40,7 +40,7 @@ const BLOCKING_STEP = {
   'Pending Approval': 'Coordinator approval',
   'Awaiting Payment Choice': 'Student payment choice',
   'Deferred to Next Installment': 'Next installment payment',
-  'Ready to Process': 'Administrator processing',
+  'Ready to Process': 'Advisor or Coordinator processing', // Req 81: processing is an Advisor / Coordinator action
   Processed: 'None',
   Reopened: 'Advisor revising schedule',
 };

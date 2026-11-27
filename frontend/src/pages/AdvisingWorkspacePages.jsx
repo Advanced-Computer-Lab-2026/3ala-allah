@@ -137,7 +137,8 @@ function Mandatory({ studentId, term, canRequestRemoval }) {
     { key: 'creditHours', label: 'Hours' },
     { key: 'status', label: 'Reason', render: (c) => <Badge tone={c.status === 'failed' ? 'red' : 'amber'}>{c.status}</Badge> },
     { key: 'req', label: 'Removal request', render: (c) => (c.removalRequest ? <Badge tone={STATUS_TONE[c.removalRequest.status]}>{c.removalRequest.status}</Badge> : '—') },
-    canRequestRemoval && { key: 'act', label: '', render: (c) => <Button variant="secondary" disabled={c.removalRequest?.status === 'Pending'} onClick={() => setRemoving(c)}>Request removal</Button> },
+    canRequestRemoval && { key: 'act', label: '', render: (c) => (['Pending', 'Approved'].includes(c.removalRequest?.status) ? null // its status is shown in the column before
+      : <Button variant="secondary" onClick={() => setRemoving(c)}>Request removal</Button>) },
   ].filter(Boolean);
   return (
     <>

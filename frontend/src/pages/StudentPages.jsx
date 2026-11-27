@@ -8,7 +8,7 @@ import { SlotChangeRequests, SwapRequests } from './ScheduleRequests';
 import { useState } from 'react';
 import WeeklyCalendar from '../../../components/Offerings/WeeklyCalendar';
 import { AcademicHistory, CourseSlots, ScheduleView, Transcript } from './records';
-import { Badge, Card, ErrorText, Loading, Muted, Page, Table, Tabs, fmtDateTime, useApi } from '../ui';
+import { Badge, Card, ErrorText, Loading, Muted, Page, Table, Tabs, fmtDateTime, fmtMoney, useApi } from '../ui';
 
 export function MySchedulePage() {
   const schedule = useApi('/schedule/me');
@@ -117,15 +117,15 @@ export function WalletPage() {
         <>
           <Card>
             <p className="text-sm text-gray-500">Current balance</p>
-            <p className="text-3xl font-semibold text-gray-900">{data.balance_egp} {data.currency}</p>
+            <p className="text-3xl font-semibold text-gray-900">{fmtMoney(data.balance_egp)}</p>
           </Card>
           <Card title="Transaction history">
             <Table rowKey={(t) => t.transaction_id} rows={data.transactions} empty="No transactions yet." columns={[
               { key: 'date', label: 'Date', render: (t) => fmtDateTime(t.date) },
               { key: 'kind', label: 'Type', render: (t) => <Badge tone={t.type === 'CREDIT' ? 'green' : 'red'}>{t.kind}</Badge> },
               { key: 'description', label: 'Related to', render: (t) => <>{t.description}<div className="text-xs text-gray-500">{t.related_id}</div></> },
-              { key: 'amount', label: 'Amount', className: 'text-right', render: (t) => `${t.type === 'CREDIT' ? '+' : '−'}${t.amount_egp}` },
-              { key: 'balance_after', label: 'Balance after', className: 'text-right', render: (t) => t.balance_after_egp },
+              { key: 'amount', label: 'Amount', className: 'text-right', render: (t) => `${t.type === 'CREDIT' ? '+' : '−'}${fmtMoney(t.amount_egp)}` },
+              { key: 'balance_after', label: 'Balance after', className: 'text-right', render: (t) => fmtMoney(t.balance_after_egp) },
             ]} />
           </Card>
         </>
