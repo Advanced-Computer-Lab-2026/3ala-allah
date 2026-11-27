@@ -3,12 +3,14 @@
 //   Req 73 selected / allowed / extra / remaining hours   Req 74 save and continue later
 //   Req 79 validation issues                            Req 80 mark Ready for Student Review
 // Slot assignment (Req 75-78) is Person 5's part: the "Slots" button of a course opens DraftSlotPicker.jsx.
+// Processing and reopening (Req 81-82, Person 5) are the "Process and reopen" card, DraftProcessCard.jsx.
 import { useCallback, useEffect, useState } from 'react';
 import WeeklyCalendar from '../../../components/Offerings/WeeklyCalendar';
 import '../../../components/Offerings/offerings.css';
 import api, { errorMessage } from '../api/api';
 import { Alert, Badge, Button, Card, ErrorText, Loading, Muted, StatusBadge, Table, fmtDateTime, inputClass, useApi } from '../ui';
 import { DraftSlotPicker } from './DraftSlotPicker';
+import { DraftProcessCard } from './DraftProcessCard';
 
 const BASE = '/draft-schedules';
 const TYPE = { LECTURE: 'Lecture', TUTORIAL: 'Tutorial', LAB: 'Lab' };
@@ -244,6 +246,8 @@ export function DraftSchedulePanel({ studentRef }) {
         </Card>
         <Card title="Scheduling preferences"><Preferences list={data.preferences} /></Card>
       </div>
+
+      <DraftProcessCard studentRef={studentRef} termId={tid} version={d.version} status={data.workflow_status} onChanged={applyFromAdd} />
 
       <Card title="Weekly view">
         <div className="overflow-x-auto"><WeeklyCalendar slots={slots} emptyText="No slots assigned yet" /></div>
