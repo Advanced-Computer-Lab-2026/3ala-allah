@@ -47,7 +47,7 @@ const TRANSITIONS = Object.fromEntries(
 /** The request is open (somebody must act): keep the student's "pending request type" flag (Req 52) in step. */
 const flagPending = (studentId) => safely('pending flag', () => StudentProfile.updateOne({ _id: studentId }, { $addToSet: { pending_request_types: 'EXTRA_HOURS' } }));
 const clearPending = (studentId) => safely('pending flag', () => StudentProfile.updateOne({ _id: studentId }, { $pull: { pending_request_types: 'EXTRA_HOURS' } }));
-const moveWorkflow = (studentId, action, by, note) => safely('workflow status', () => recordWorkflowAction(studentId, action, by, note));
+const moveWorkflow = (studentId, action, by, note, context) => safely('workflow status', () => recordWorkflowAction(studentId, action, by, note, context));
 
 const newRequestNumber = () => `EH-${new Date().getFullYear()}-${randomBytes(3).toString('hex').toUpperCase()}`;
 const failMessage = (check) => (check.code === 'NOT_ON_PROBATION' ? check.detail : `${check.label}. ${check.detail}`);
@@ -509,7 +509,7 @@ async function decide(id, { decision, note, by }) {
     await notify(updated.student_id, `Your extra-hours request ${label} (EGP ${egp(updated.total_amount)}) was approved. Choose to pay now or add it to your next installment.${text ? ` Note: ${text}` : ''}`);
     await notify(updated.advisor_id, `Extra-hours request ${label} was approved.${text ? ` Note: ${text}` : ''}`);
   } else {
-    if (updated.workflow_restore) await moveWorkflow(updated.student_id, updated.workflow_restore, by, `Extra hours rejected (${label})`);
+    if (updated.workflow_restore) await moveWorkflow(updated.student_id, updated.workflow_restore, by, `Extra hours rejected (${label})`, { restore: true });
     await clearPending(updated.student_id);
     await notify(updated.student_id, `Your extra-hours request ${label} was rejected. Note: ${text}`);
     await notify(updated.advisor_id, `Extra-hours request ${label} was rejected. Note: ${text}`);
@@ -546,7 +546,7 @@ async function withdraw(id, { advisorId, reason }) {
   ).lean();
   if (!updated) throw new HttpError(409, 'The Coordinator decided this request just now, so it can no longer be withdrawn.');
 
-  if (updated.workflow_restore) await moveWorkflow(updated.student_id, updated.workflow_restore, advisorId, `Extra hours withdrawn (${updated.request_number})`);
+  if (updated.workflow_restore) await moveWorkflow(updated.student_id, updated.workflow_restore, advisorId, `Extra hours withdrawn (${updated.request_number})`, { restore: true });
   await clearPending(updated.student_id);
   await notify(updated.student_id, `Extra-hours request ${updated.request_number} was withdrawn by your advisor.`);
   return details(updated._id, { role: 'ADVISOR', _id: advisorId });

@@ -70,6 +70,14 @@ test('bachelor: missing RPW makes the student ineligible', () => {
   assert.equal(r.eligible, false);
   assert.deepEqual(r.missingEnglish, ['RPW401']);
 });
+test('bachelor: record codes with a space ("MATH 103") match the space-free curriculum codes', () => {
+  // academic_records store "MATH 103"; buildBachelorCurriculum strips the space. Both must still match.
+  const spaced = passedAll.map((x) => ({ ...x, code: x.code.replace(/^([A-Za-z]+)(\d)/, '$1 $2') }));
+  assert.ok(spaced.some((x) => x.code.includes(' ')));
+  const r = A.bachelorEligibility(student({ transcript: spaced }), curriculum);
+  assert.equal(r.eligible, true);
+  assert.deepEqual(r.missingEnglish, []);
+});
 test('bachelor: three missing courses is ineligible', () => {
   const r = A.bachelorEligibility(student({ transcript: [{ code: 'AS102', status: 'passed' }, { code: 'RPW401', status: 'passed' }] }), curriculum);
   assert.equal(r.eligible, false);

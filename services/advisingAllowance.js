@@ -3,6 +3,8 @@
 const C = require('./advisingConstants');
 
 const norm = (s) => String(s || '').trim().toUpperCase();
+// Course codes are stored as "CSEN 102" in records but "CSEN102" in the curriculum lists: compare without spaces.
+const normCourse = (s) => norm(s).replace(/\s+/g, '');
 
 function isProbation(student) {
   if (typeof student.gpa === 'number' && !Number.isNaN(student.gpa)) return student.gpa >= C.PROBATION_GPA;
@@ -47,10 +49,10 @@ function calculateAllowance(student) {
  * Exception: one or two FAILED courses from semesters 1-6 are tolerated if all English courses are complete.
  */
 function bachelorEligibility(student, curriculum) {
-  const passed = new Set((student.transcript || []).filter((t) => t.status === 'passed').map((t) => norm(t.code)));
-  const failed = new Set((student.transcript || []).filter((t) => t.status === 'failed').map((t) => norm(t.code)));
-  const required = (curriculum.semesters1to6 || []).map(norm);
-  const english = (curriculum.english || []).map(norm);
+  const passed = new Set((student.transcript || []).filter((t) => t.status === 'passed').map((t) => normCourse(t.code)));
+  const failed = new Set((student.transcript || []).filter((t) => t.status === 'failed').map((t) => normCourse(t.code)));
+  const required = (curriculum.semesters1to6 || []).map(normCourse);
+  const english = (curriculum.english || []).map(normCourse);
 
   const missing = required.filter((c) => !passed.has(c));
   const missingEnglish = english.filter((c) => !passed.has(c));

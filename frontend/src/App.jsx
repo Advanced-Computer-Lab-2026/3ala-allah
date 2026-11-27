@@ -64,6 +64,9 @@ function pagesFor(user) {
         { path: '/exit-exams', label: 'Exit exams', element: <ExitExamReviewPage /> },
         { path: '/removal-requests', label: 'Removal requests', element: <RemovalRequestsPage role="COORDINATOR" /> },
         { path: '/removal-requests/:id', label: 'Request details', element: <RemovalRequestDetailsPage role="COORDINATOR" /> },
+        // Req 60, 63, 70 are Advisor / Coordinator actions; the backend (routes/advisingRoutes.js) already allows both.
+        { path: '/advising-workspace', label: 'Advising workspace', element: <AdvisingWorkspaceHomePage /> },
+        { path: '/advising-workspace/:studentId', label: 'Student advising', element: <StudentAdvisingPage role="COORDINATOR" /> },
       ];
 
     case 'ADVISOR':

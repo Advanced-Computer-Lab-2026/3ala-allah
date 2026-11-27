@@ -349,7 +349,9 @@ test('Req 93 + 91: a declined gateway payment charges nothing, then a retry succ
   rec = await FinancialRecord.find({ request_id: dinaReq.id }).sort({ record_date: 1 }).lean();
   assert.deepEqual(rec.map((x) => x.status).sort(), ['CANCELLED', 'FAILED', 'PAID']); // every attempt is its own record
   assert.equal((await Wallet.findOne({ student_id: u.dina._id }).lean()).balance, 100000); // the wallet was never touched
-  assert.equal(await status('dina'), 'Ready to Process');
+  // Dina's schedule was still a draft when the extra hours were requested, so paying puts it back to Draft rather than
+  // making it processable (it must still go through Ready for Student Review). See the Req 92 test for a reviewed one.
+  assert.equal(await status('dina'), 'Draft');
   assert.equal(body.request.history.map((h) => h.status).join(), 'PENDING_APPROVAL,AWAITING_PAYMENT_CHOICE,FAILED,CANCELLED,PAID');
   await post(u.dina, `/me/${dinaReq.id}/defer`, { confirm: true }).expect(409); // settled once: no second option
   await post(u.dina, `/me/${dinaReq.id}/pay/wallet`).expect(409);
@@ -409,6 +411,8 @@ test('Req 102 hand-off: Person 9\'s refund of this paid request credits the wall
 });
 
 test('Req 92: confirming "next installment" creates the deferred charge, activates the hours and touches no money', async () => {
+  // Gamal's completed schedule is already with him (Ready for Student Review), so settling moves it on to Deferred.
+  await recordWorkflowAction(u.grad._id, 'SENT_FOR_STUDENT_REVIEW', u.adv._id);
   gradReq = (await post(u.adv, '/student/56-4004', { courseCodes: ['EXT 104'] }).expect(201)).body.request;
   await post(u.coord, `/${gradReq.id}/decision`, { decision: 'APPROVE' }).expect(200);
   await post(u.grad, `/me/${gradReq.id}/defer`, {}).expect(400); //              needs an explicit confirmation
