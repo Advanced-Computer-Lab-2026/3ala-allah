@@ -52,6 +52,12 @@
 .off-table td { padding: 8px 10px; border-bottom: 1px solid var(--gray-100); vertical-align: top; }
 .off-table-clickable tbody tr { cursor: pointer; }
 .off-table-clickable tbody tr:hover, .off-table-clickable tbody tr:focus, .off-selected { background: var(--primary-50); outline: none; }
+/* Req 23: the opened offering's details, shown in a row right under the clicked offering. */
+.off-table-clickable tbody tr.off-expanded, .off-table-clickable tbody tr.off-expanded tr { cursor: default; }
+.off-table-clickable tbody tr.off-expanded:hover, .off-table-clickable tbody tr.off-expanded tr:hover { background: transparent; }
+.off-table-clickable tbody tr.off-expanded > td { padding: 4px 12px 16px; background: var(--primary-50); }
+.off-card-inline { margin: 0; box-shadow: var(--shadow-1); }
+.off-table-clickable tbody tr { scroll-margin-top: 140px; } /* below the sticky menu bar */
 
 .off-pill { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 0.76rem; font-weight: 600; margin: 2px 4px 0 0; }
 .off-pill-grey { background: var(--gray-100); color: var(--gray-700); }
