@@ -12,7 +12,7 @@ const AcademicTerm = require('../models/AcademicTerm');
 const ScheduleTemplate = require('../models/ScheduleTemplate');
 const GroupAssignment = require('../models/GroupAssignment');
 const { normalizeCode } = require('../services/courseRules');
-const {
+const { seasonMismatch,
   validateOffering, validateGroup, findClashes, publishBlocker, withRemaining,
   duplicateGroupNumber, slotLabel, DAYS, DAY_LABEL, GUC_SLOTS, GROUP_TYPES, TYPE_LABEL, MAJORS,
 } = require('../services/offeringRules');
@@ -120,6 +120,7 @@ async function getOptions(req, res, next) {
       termId ? CourseOffering.find({ term_id: termId }).lean() : [],
     ]);
     const offered = new Set(offerings.map((o) => o.course_code));
+    const term = terms.find((t) => t._id === termId);
     const rooms = [...new Set(offerings.flatMap((o) => (o.groups || []).map((g) => g.room)))].sort();
     res.json({
       terms,
@@ -129,6 +130,7 @@ async function getOptions(req, res, next) {
           course_code: c.course_code, course_name: c.course_name, credit_hours: c.credit_hours,
           course_type: c.course_type, majors: c.majors, curriculum: c.curriculum,
           recommended_semester: c.recommended_semester, already_offered: offered.has(c.course_code),
+          wrong_season: term ? Boolean(seasonMismatch(c, term)) : false, // Req 22: not offered in this term's season
         }))
         .sort(byCourse),
       days: DAYS.map((d) => ({ value: d, label: DAY_LABEL[d] })),
@@ -151,6 +153,8 @@ async function createOffering(req, res, next) {
     if (!course) {
       throw new HttpError(404, `Course ${code || '(none)'} is not in the catalogue`, { errors: { course_code: 'Choose a course from the catalogue' } });
     }
+    const seasonProblem = seasonMismatch(course, term);
+    if (seasonProblem) throw new HttpError(409, seasonProblem, { errors: { course_code: seasonProblem } });
     const clash = await CourseOffering.findOne({ term_id: term._id, course_code: course.course_code }).lean();
     if (clash) {
       throw new HttpError(409, `${course.course_code} is already offered in ${term.name}`, { errors: { course_code: `${course.course_code} is already offered in ${term.name}` }, offering_id: clash._id });

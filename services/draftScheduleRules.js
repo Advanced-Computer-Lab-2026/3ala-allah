@@ -90,6 +90,7 @@ const issue = (code, message, { course_code = null, blocking = true } = {}) => (
 const ISSUE_LABEL = {
   EMPTY_SCHEDULE: 'Empty schedule',
   MISSING_MANDATORY: 'Missing mandatory course',
+  MANDATORY_NOT_OFFERED: 'Mandatory course not offered',
   UNPUBLISHED_OFFERING: 'Unpublished offering',
   MISSING_SLOT: 'Missing slot',
   EXTRA_SLOT: 'Too many slots',
@@ -109,16 +110,23 @@ const ISSUE_LABEL = {
  * @param {Map<string, object>} p.catalogue      course_code -> course_catalogue row
  * @param {Set<string>} p.passed
  * @param {string[]} p.missingMandatory  mandatory course codes offered in the term but not in the draft
+ * @param {string[]} [p.unofferedMandatory] mandatory course codes with no published offering in the term (warning only)
+ * @param {string} [p.termName]
  * @param {object} p.credits             creditSummary()
  * @param {object[]} [p.preferences]     scheduling_preferences rows
  */
 function validationIssues({ entries = [], offeringsById = new Map(), catalogue = new Map(), passed = new Set(),
-  missingMandatory = [], credits, preferences = [] }) {
+  missingMandatory = [], unofferedMandatory = [], termName = 'this term', credits, preferences = [] }) {
   const issues = [];
   if (!entries.length) issues.push(issue('EMPTY_SCHEDULE', 'The schedule has no courses yet.'));
 
   for (const code of [...missingMandatory].sort()) {
     issues.push(issue('MISSING_MANDATORY', `${code} is a mandatory course and is not in the schedule.`, { course_code: code }));
+  }
+  // Not blocking: the course cannot be scheduled this term, but staff must not lose sight of it (Req 61, 64, 79).
+  for (const code of [...unofferedMandatory].sort()) {
+    issues.push(issue('MANDATORY_NOT_OFFERED', `${code} is a mandatory course but has no published offering in ${termName}. `
+      + 'Plan it for a term that offers it, or request its removal.', { course_code: code, blocking: false }));
   }
 
   const allSlots = [];

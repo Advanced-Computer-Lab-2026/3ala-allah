@@ -5,10 +5,10 @@ const assert = require('node:assert');
 
 const {
   toMinutes, groupsOverlap, withRemaining, validateGroup, validateOffering,
-  duplicateGroupNumber, findClashes, publishBlocker, slotLabel, byWeek,
+  duplicateGroupNumber, findClashes, publishBlocker, slotLabel, byWeek, seasonMismatch,
 } = require('../services/offeringRules');
 const {
-  resolveEntries, timetableClashes, weeklyCalendar, validateTemplate, seatBlocker,
+  resolveEntries, timetableClashes, weeklyCalendar, validateTemplate, seatBlocker, completenessBlocker,
 } = require('../services/templateRules');
 
 const group = (over = {}) => ({
@@ -313,4 +313,44 @@ test('Req 30: a student cannot be seated in a group that is full', () => {
   const full = { ...group({ max_capacity: 25, assigned_count: 25 }), course_code: 'CSEN 301', max_capacity: 25 };
   assert.match(seatBlocker([{ ...full, remaining_capacity: 0 }]), /is full \(25 seats\)/);
   assert.equal(seatBlocker([{ ...group({ max_capacity: 25, assigned_count: 24 }), course_code: 'CSEN 301' }]), null);
+});
+
+// ---------------------------------------------------------------- offering season (Req 22 / 70)
+
+test('seasonMismatch: a course is offered only in its catalogue season; Summer takes any course', () => {
+  const winter = { name: 'Winter 2026/2027', season: 'WINTER' };
+  const spring = { name: 'Spring 2026/2027', season: 'SPRING' };
+  const summer = { name: 'Summer 2026/2027', season: 'SUMMER' };
+  const springCourse = { course_code: 'CSEN 202', offering_season: 'SPRING' };
+  assert.match(seasonMismatch(springCourse, winter), /CSEN 202 is a Spring course in the catalogue, so it cannot be offered in Winter 2026\/2027/);
+  assert.strictEqual(seasonMismatch(springCourse, spring), null);
+  assert.strictEqual(seasonMismatch({ course_code: 'X', offering_season: 'BOTH' }, winter), null);
+  assert.strictEqual(seasonMismatch({ course_code: 'X', offering_season: 'BOTH' }, spring), null);
+  assert.strictEqual(seasonMismatch({ course_code: 'X' }, winter), null); // no season recorded = both
+  assert.strictEqual(seasonMismatch(springCourse, summer), null);
+});
+
+// ---------------------------------------------------------------- template completeness (Req 28-30)
+
+test('completenessBlocker: every published cohort course, with every class type, must be in the standard schedule', () => {
+  const off = (id, code, types, extra = {}) => ({
+    _id: id, course_code: code, is_published: true, eligible_groups: [{ major: 'CS', semester: 1 }],
+    groups: types.map((t, i) => ({ _id: `${id}-${i}`, type: t })), ...extra,
+  });
+  const offerings = new Map([
+    ['a', off('a', 'CSEN 102', ['LECTURE', 'TUTORIAL', 'LAB'])],
+    ['b', off('b', 'MATH 103', ['LECTURE', 'TUTORIAL'])],
+    ['c', off('c', 'CHEMp 102', ['LAB'])],
+    ['d', off('d', 'CSEN 1061', ['LECTURE'], { is_published: false })], //                      drafts do not count
+    ['e', off('e', 'CSEN 301', ['LECTURE'], { eligible_groups: [{ major: 'CS', semester: 3 }] })], // another cohort
+  ]);
+  const template = (entries) => ({ major: 'CS', semester: 1, entries });
+  const full = [
+    { offering_id: 'a', slot_ids: ['a-0', 'a-1', 'a-2'] }, { offering_id: 'b', slot_ids: ['b-0', 'b-1'] }, { offering_id: 'c', slot_ids: ['c-0'] },
+  ];
+  assert.strictEqual(completenessBlocker(template(full), offerings), null);
+  assert.match(completenessBlocker(template(full.slice(0, 1)), offerings), /MATH 103, CHEMp 102|CHEMp 102, MATH 103/);
+  assert.match(completenessBlocker(template(full.slice(0, 1)), offerings), /are offered to CS semester 1 but not in this standard schedule/);
+  const noLab = [{ offering_id: 'a', slot_ids: ['a-0', 'a-1'] }, ...full.slice(1)];
+  assert.strictEqual(completenessBlocker(template(noLab), offerings), 'Incomplete: CSEN 102 has no lab group chosen');
 });

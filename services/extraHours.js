@@ -18,6 +18,7 @@ const Course = require('../models/Course');
 const GraduationPlan = require('../models/GraduationPlan');
 const { HttpError } = require('./httpError');
 const { latestAttempts } = require('./gpa');
+const { inScope } = require('./academicHistory');
 const { isPassingGrade } = require('./grades');
 const { createNotification } = require('./inAppNotifications');
 const { ACTION_TYPES, computeWorkflow, recordWorkflowAction, defaultStatus } = require('./workflowStatus');
@@ -61,8 +62,9 @@ async function academicPosition(profile) {
   return {
     catalogue: new Map(courses.map((c) => [c.course_code, c])),
     passed: new Set(attempts.filter((r) => isPassingGrade(r.grade)).map((r) => r.course_code)),
-    // Repeated = the student already sat this course (failed or passed it); new = never taken. Prices differ (Req 83).
-    repeated: new Set(records.filter((r) => ['FAILED', 'COMPLETED'].includes(r.status)).map((r) => r.course_code)),
+    // Repeated = the student already sat this course and did not pass it (failed or unattended); new = never taken.
+    // Prices differ (Req 83). Passed courses cannot be requested at all (see whyNotRequestable).
+    repeated: new Set(records.filter((r) => ['FAILED', 'UNATTENDED'].includes(r.status)).map((r) => r.course_code)),
     inProgress: new Set(records.filter((r) => r.status === 'IN_PROGRESS').map((r) => r.course_code)),
   };
 }
@@ -84,6 +86,24 @@ async function resolveTerm(termId) {
 async function publishedOfferings(term) {
   const rows = await CourseOffering.find({ term_id: term._id, is_published: true }).select('course_code').lean();
   return new Map(rows.map((o) => [o.course_code, o._id]));
+}
+
+/**
+ * Why a course cannot be asked for as extra hours, or null when it can (Req 83). The form's course list and the server
+ * check use this one rule: offered in the term, part of the student's major, not passed, not already taken or in
+ * progress, prerequisites passed, and some credit hours.
+ */
+function whyNotRequestable(course, { profile, position, term, published, taken }) {
+  const code = course.course_code;
+  if (!isOfferedIn(course, term, published)) return `is not offered in ${term.name}`;
+  if (!inScope(course, profile.major)) return `is not part of the ${profile.major} study plan`;
+  if (position.passed.has(code)) return 'has already been passed';
+  if (taken.has(code)) return taken.get(code);
+  if (position.inProgress.has(code)) return 'is a course the student is taking right now';
+  const missing = (course.prerequisites || []).filter((p) => !position.passed.has(p));
+  if (missing.length) return `needs ${missing.join(', ')} to be passed first`;
+  if (!(course.credit_hours > 0)) return 'has no credit hours in the catalogue';
+  return null;
 }
 
 function isOfferedIn(course, term, published) {
@@ -133,12 +153,8 @@ async function assess({ profile, term, courseCodes, exceptRequestId = null }) {
   for (const code of courseCodes) {
     const course = position.catalogue.get(code);
     if (!course) { problems.push(`${code} is not in the course catalogue.`); continue; }
-    if (!isOfferedIn(course, term, published)) { problems.push(`${code} is not offered in ${term.name}.`); continue; }
-    if (taken.has(code)) { problems.push(`${code} ${taken.get(code)}.`); continue; }
-    if (position.inProgress.has(code)) { problems.push(`${code} is a course the student is taking right now.`); continue; }
-    const missing = (course.prerequisites || []).filter((p) => !position.passed.has(p));
-    if (missing.length) { problems.push(`${code} needs ${missing.join(', ')} to be passed first.`); continue; }
-    if (!(course.credit_hours > 0)) { problems.push(`${code} has no credit hours in the catalogue.`); continue; }
+    const why = whyNotRequestable(course, { profile, position, term, published, taken });
+    if (why) { problems.push(`${code} ${why}.`); continue; }
     chosen.push({
       course_code: course.course_code, course_name: course.course_name, credit_hours: course.credit_hours,
       repeated: position.repeated.has(code), offering_id: published.get(code) ?? null,
@@ -189,8 +205,7 @@ async function studentContext({ profile, user, advisor, termId, viewerId }) {
     ExtraHoursRequest.find({ student_id: profile._id }).sort({ created_at: -1 }).lean(),
   ]);
   const candidates = [...position.catalogue.values()]
-    .filter((c) => isOfferedIn(c, term, published) && !taken.has(c.course_code) && !position.inProgress.has(c.course_code)
-      && (c.prerequisites || []).every((p) => position.passed.has(p)) && c.credit_hours > 0)
+    .filter((c) => !whyNotRequestable(c, { profile, position, term, published, taken }))
     .sort((a, b) => a.course_code.localeCompare(b.course_code, undefined, { numeric: true }))
     .map((c) => ({
       course_code: c.course_code, course_name: c.course_name, credit_hours: c.credit_hours, course_type: c.course_type,

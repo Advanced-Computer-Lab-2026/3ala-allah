@@ -247,7 +247,8 @@ export function DraftSchedulePanel({ studentRef }) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <Card title="Validation" actions={<Badge tone={d.blocking_issues ? 'red' : 'green'}>{d.blocking_issues ? `${d.blocking_issues} blocking` : 'Valid'}</Badge>}>
+        <Card title="Validation" actions={<Badge tone={d.blocking_issues ? 'red' : d.issues.length ? 'amber' : 'green'}>{d.blocking_issues ? `${d.blocking_issues} blocking`
+          : d.issues.length ? `Valid · ${d.issues.length} warning${d.issues.length === 1 ? '' : 's'}` : 'Valid'}</Badge>}>
           <Issues issues={d.issues} />
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={!d.editable || Boolean(d.ready_blocker) || state.busy} onClick={markReady}>Mark Ready for Student Review</Button>

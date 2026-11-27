@@ -18,7 +18,13 @@ export default function OfferingForm({ term, options, offering, onSaved, onCance
   const editing = Boolean(offering);
   const [courseCode, setCourseCode] = useState(offering?.course_code ?? '');
   const [instructors, setInstructors] = useState((offering?.instructors ?? []).join(', '));
-  const [eligible, setEligible] = useState(offering?.eligible_groups ?? [{ major: 'CS', semester: 3 }]);
+  // A new offering starts with no eligible groups; choosing a course fills them from its curriculum (major + semester).
+  const [eligible, setEligible] = useState(offering?.eligible_groups ?? []);
+  const chooseCourse = (code) => {
+    setCourseCode(code);
+    const course = options.courses.find((c) => c.course_code === code);
+    setEligible((course?.curriculum ?? []).map(({ major, semester }) => ({ major, semester: Number(semester) })));
+  };
   const [slots, setSlots] = useState(offering?.groups ?? []);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
@@ -76,11 +82,11 @@ export default function OfferingForm({ term, options, offering, onSaved, onCance
           {editing ? (
             <input className="off-input" value={`${offering.course_code} — ${offering.course_name}`} disabled />
           ) : (
-            <select className="off-input" value={courseCode} onChange={(e) => setCourseCode(e.target.value)}>
+            <select className="off-input" value={courseCode} onChange={(e) => chooseCourse(e.target.value)}>
               <option value="">Choose a course…</option>
               {options.courses.map((c) => (
-                <option key={c.course_code} value={c.course_code} disabled={c.already_offered}>
-                  {c.course_code} — {c.course_name}{c.already_offered ? ' (already offered)' : ''}
+                <option key={c.course_code} value={c.course_code} disabled={c.already_offered || c.wrong_season}>
+                  {c.course_code} — {c.course_name}{c.already_offered ? ' (already offered)' : c.wrong_season ? ` (not a ${term.name.split(' ')[0]} course)` : ''}
                 </option>
               ))}
             </select>

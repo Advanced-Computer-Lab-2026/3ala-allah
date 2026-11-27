@@ -162,6 +162,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
                 <td>{template.students}</td>
                 <td>
                   <Pill tone={template.is_published ? 'green' : 'grey'}>{template.is_published ? 'Published' : 'Draft'}</Pill>
+                  {template.complete === false && <> <Pill tone="amber">Incomplete</Pill></>}
                   {template.warnings?.length > 0 && <Pill tone="red">Needs attention</Pill>}
                 </td>
                 {isCoordinator && (

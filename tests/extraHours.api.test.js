@@ -56,6 +56,7 @@ test.before(async () => {
   const courses = await Course.create([
     course('EXT 101', 2), course('EXT 102', 3), course('EXT 103', 2, { prerequisites: ['EXT 101'] }), course('EXT 104', 4), course('EXT 105', 1),
     course('EXT 106', 2), course('EXT 107', 3),
+    course('EXT 109', 2, { curriculum: [{ major: 'DMET', semester: 5 }], majors: ['DMET'] }), // DMET only; the students are CS
   ]);
   // EXT 103 is NOT published; the others are (Req 27: only published offerings can be scheduled).
   for (const c of courses.filter((x) => x.course_code !== 'EXT 103')) {
@@ -116,6 +117,8 @@ test('Req 83: the form data lists eligible courses, prices and the student\'s al
   assert.ok(codes.includes('EXT 102') && codes.includes('EXT 104'));
   assert.ok(!codes.includes('EXT 103'), 'not published in the term');
   assert.ok(!codes.includes('EXT 106'), 'the student is taking it now');
+  assert.ok(!codes.includes('EXT 101'), 'already passed: not offered as "repeated"');
+  assert.ok(!codes.includes('EXT 109'), 'not part of the CS study plan');
   assert.equal(body.courses.find((c) => c.course_code === 'EXT 102').repeated, true);
   assert.equal(body.courses.find((c) => c.course_code === 'EXT 102').price_per_hour_egp, '1000.00');
   assert.equal(body.courses.find((c) => c.course_code === 'EXT 104').price_per_hour_egp, '800.00');
@@ -141,6 +144,10 @@ test('Req 83: rules reject probation, over-limit, unknown, unpublished and unmet
   r = await post(u.adv, '/student/54-2002', { courseCodes: ['EXT 103'] }).expect(409); // also unpublished; omar never took EXT 101
   r = await post(u.adv, '/student/53-1001', { courseCodes: ['EXT 106'] }).expect(409);
   assert.match(r.body.message, /taking right now/);
+  r = await post(u.adv, '/student/53-1001', { courseCodes: ['EXT 101'] }).expect(409);
+  assert.match(r.body.message, /EXT 101 has already been passed/);
+  r = await post(u.adv, '/student/53-1001', { courseCodes: ['EXT 109'] }).expect(409);
+  assert.match(r.body.message, /EXT 109 is not part of the CS study plan/);
   r = await post(u.adv, '/student/57-5005', { courseCodes: ['EXT 105'] }).expect(409); // allowance already 34
   assert.match(r.body.message, /34/);
   await post(u.adv, '/student/53-1001', { courseCodes: [] }).expect(400);

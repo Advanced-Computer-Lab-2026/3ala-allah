@@ -236,7 +236,20 @@ function publishBlocker(offering) {
   return null;
 }
 
+/**
+ * Req 22 / 70: a course is offered in the season the catalogue gives it ("Winter & Spring" courses in either). Summer is
+ * open to every course: the catalogue has no summer-only courses and the summer term is used for repeated courses.
+ * @returns {string|null} why the course cannot be offered in this term
+ */
+function seasonMismatch(course, term) {
+  const season = course.offering_season || 'BOTH';
+  if (term.season === 'SUMMER' || season === term.season || (season === 'BOTH' && ['WINTER', 'SPRING'].includes(term.season))) return null;
+  const label = { WINTER: 'Winter', SPRING: 'Spring', SUMMER: 'Summer', BOTH: 'Winter and Spring' };
+  return `${course.course_code} is a ${label[season]} course in the catalogue, so it cannot be offered in ${term.name}`;
+}
+
 module.exports = {
+  seasonMismatch,
   GROUP_TYPES, DAYS, DAY_LABEL, TYPE_LABEL, GUC_SLOTS, MAJORS,
   toMinutes, groupsOverlap, byWeek, slotLabel, remainingOf, withRemaining,
   validateGroup, validateOffering, duplicateGroupNumber, findClashes, publishBlocker,

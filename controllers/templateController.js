@@ -17,7 +17,7 @@ const { HttpError } = require('../services/httpError');
 const { recordWorkflowAction } = require('../services/workflowStatus');
 const { withRemaining, slotLabel, MAJORS } = require('../services/offeringRules');
 const {
-  resolveEntries, weeklyCalendar, validateTemplate, publishBlocker, seatBlocker,
+  resolveEntries, weeklyCalendar, validateTemplate, publishBlocker, completenessBlocker, seatBlocker,
 } = require('../services/templateRules');
 
 const groupLabel = (t) => `${t.major} semester ${t.semester} group ${t.study_group}`;
@@ -54,7 +54,10 @@ async function expand(template) {
     week: weeklyCalendar(slots),
     total_slots: slots.length,
     students,
-    warnings: missing,
+    // Shown on the template: offerings it points at that are gone, and (Req 28-30) cohort courses or class types it
+    // does not include yet, so an incomplete week is never published or assigned without the Coordinator seeing it.
+    warnings: [...missing, ...[completenessBlocker(template, offeringsById)].filter(Boolean)],
+    complete: !completenessBlocker(template, offeringsById),
   };
 }
 
@@ -221,9 +224,11 @@ async function setPublication(req, res, next) {
     const saved = await ScheduleTemplate.findOneAndUpdate(
       { _id: existing._id }, { $set: { is_published: published } }, { returnDocument: 'after' }
     ).lean();
+    const template = await expand(saved);
+    const incomplete = published && !template.complete ? ` — warning: ${completenessBlocker(saved, await offeringsOfTerm(saved.term_id))}` : '';
     res.json({
-      message: `The standard schedule for ${groupLabel(saved)} is now ${published ? 'published' : 'a draft'}`,
-      template: await expand(saved),
+      message: `The standard schedule for ${groupLabel(saved)} is now ${published ? 'published' : 'a draft'}${incomplete}`,
+      template,
     });
   } catch (err) { next(err); }
 }

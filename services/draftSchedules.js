@@ -139,10 +139,17 @@ function missingMandatory(ctx) {
   return [...ctx.position.mandatory].filter((code) => !inDraft.has(code) && ctx.offeringsByCode.get(code)?.is_published);
 }
 
+/** Mandatory courses with no published offering in this term: they cannot be scheduled now, which staff must see. */
+function unofferedMandatory(ctx) {
+  const inDraft = new Set((ctx.schedule?.entries || []).map((e) => e.course_code));
+  return [...ctx.position.mandatory].filter((code) => !inDraft.has(code) && !ctx.offeringsByCode.get(code)?.is_published);
+}
+
 function issuesOf(ctx) {
   return rules.validationIssues({
     entries: ctx.schedule?.entries || [], offeringsById: ctx.offeringsById, catalogue: ctx.catalogue,
-    passed: ctx.position.passed, missingMandatory: missingMandatory(ctx), credits: ctx.credits, preferences: ctx.preferences,
+    passed: ctx.position.passed, missingMandatory: missingMandatory(ctx), unofferedMandatory: unofferedMandatory(ctx),
+    termName: ctx.term?.name, credits: ctx.credits, preferences: ctx.preferences,
   });
 }
 

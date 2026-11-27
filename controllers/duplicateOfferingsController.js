@@ -1,7 +1,8 @@
 const AcademicTerm = require('../models/AcademicTerm');
 const CourseOffering = require('../models/CourseOffering');
+const Course = require('../models/Course');
 const { HttpError } = require('../services/httpError');
-const { findClashes, withRemaining } = require('../services/offeringRules');
+const { findClashes, withRemaining, seasonMismatch } = require('../services/offeringRules');
 
 async function duplicateOfferings(req, res) {
   const { source_term_id: sourceId, target_term_id: targetId } = req.body ?? {};
@@ -16,11 +17,18 @@ async function duplicateOfferings(req, res) {
   const originals = await CourseOffering.find({ term_id: sourceId }).sort('course_code').lean();
   const existing = await CourseOffering.find({ term_id: targetId }).lean();
   const codes = new Set(existing.map(row => row.course_code));
+  const catalogue = new Map((await Course.find({ course_code: { $in: originals.map((o) => o.course_code) } }).lean()).map((c) => [c.course_code, c]));
   const copied = [];
   const skipped = [];
+  const wrongSeason = []; // Req 22 / 70: a Winter-only course is not copied into a Spring term, and so on
   for (const original of originals) {
     if (codes.has(original.course_code)) {
       skipped.push(original.course_code);
+      continue;
+    }
+    const course = catalogue.get(original.course_code);
+    if (course && seasonMismatch(course, target)) {
+      wrongSeason.push(original.course_code);
       continue;
     }
     const { course_id, course_code, course_name, instructors, eligible_groups } = original;
@@ -34,9 +42,11 @@ async function duplicateOfferings(req, res) {
   }
   const targetOfferings = [...existing, ...copied];
   res.status(201).json({
-    message: `Copied ${copied.length} unpublished offerings. Skipped ${skipped.length} existing courses.`,
+    message: `Copied ${copied.length} unpublished offerings. Skipped ${skipped.length} existing courses.`
+      + (wrongSeason.length ? ` Not copied (not offered in ${target.name}'s season): ${wrongSeason.join(', ')}.` : ''),
     copied: copied.map(draft => ({ ...withRemaining(draft), conflicts: findClashes(draft, targetOfferings) })),
     skipped,
+    wrong_season: wrongSeason,
   });
 }
 

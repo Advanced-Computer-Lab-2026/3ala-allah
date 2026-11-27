@@ -81,6 +81,19 @@ test.before(async () => {
   ]) {
     await Course.create({ course_code, course_name, credit_hours: 6, course_type: 'CORE', majors: ['CS', 'DMET'], recommended_semester: 3 });
   }
+  // A Spring-only course: it cannot be offered in this Winter term.
+  await Course.create({ course_code: 'CSEN 202', course_name: 'Introduction to Computer Programming', credit_hours: 6, course_type: 'CORE',
+    majors: ['CS', 'DMET'], recommended_semester: 2, offering_season: 'SPRING', curriculum: [{ major: 'CS', semester: 2 }, { major: 'DMET', semester: 2 }] });
+});
+
+test('Req 22: a course cannot be offered outside its catalogue season, and the form marks it', async () => {
+  const r = await as(admin).post('/api/offerings', { term_id: term._id, course_code: 'CSEN 202', instructors: ['Dr. A'], eligible_groups: CS3, groups: [slot()] }).expect(409);
+  assert.match(r.body.message, /CSEN 202 is a Spring course in the catalogue, so it cannot be offered in Winter 2026\/2027/);
+  const options = await as(admin).get(`/api/offerings/options?term_id=${term._id}`).expect(200);
+  const course = options.body.courses.find((c) => c.course_code === 'CSEN 202');
+  assert.equal(course.wrong_season, true);
+  assert.deepEqual(course.curriculum.map((g) => `${g.major}${g.semester}`), ['CS2', 'DMET2']); // the form fills eligible groups from this
+  assert.equal(options.body.courses.find((c) => c.course_code === 'CSEN 301').wrong_season, false);
 });
 
 test.after(async () => {

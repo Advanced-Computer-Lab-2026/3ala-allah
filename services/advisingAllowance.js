@@ -6,9 +6,16 @@ const norm = (s) => String(s || '').trim().toUpperCase();
 // Course codes are stored as "CSEN 102" in records but "CSEN102" in the curriculum lists: compare without spaces.
 const normCourse = (s) => norm(s).replace(/\s+/g, '');
 
+/**
+ * Probation, decided the same way everywhere in the app: the student's recorded academic standing (the one drafts,
+ * extra hours and graduation plans use) when there is one, else the Req 59 rule "GPA 3.70 or above" on the GUC scale.
+ * Before, this summary used only the GPA while the rest of the app used the standing, so they could disagree.
+ */
 function isProbation(student) {
+  const standing = norm(student.academicStanding);
+  if (standing) return standing === 'PROBATION';
   if (typeof student.gpa === 'number' && !Number.isNaN(student.gpa)) return student.gpa >= C.PROBATION_GPA;
-  return norm(student.academicStanding) === 'PROBATION';
+  return false;
 }
 
 /**
