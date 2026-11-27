@@ -72,11 +72,20 @@ async function statusOf(profile) {
   return computeWorkflow('ADVISING', actions).status;
 }
 
-/** What the course rules need from the student's past (the same reading as Req 54 and Req 61). */
-async function academicPosition(profileId) {
+/** Does an academic record belong to `term`? Records write the year as 2026-2027, terms as 2026/2027. */
+const recordInTerm = (r, term) => Boolean(term)
+  && String(r.semester_taken ?? '').toUpperCase() === String(term.season ?? '').toUpperCase()
+  && String(r.academic_year ?? '').replace('/', '-') === String(term.academic_year ?? '').replace('/', '-');
+
+/**
+ * What the course rules need from the student's past (the same reading as Req 54 and Req 61).
+ * "In progress" means taken in ANOTHER term: an in-progress record of the term this draft is for is that term's own
+ * schedule (the courses being registered now), so it must not stop a course from being added back after a removal.
+ */
+async function academicPosition(profileId, term = null) {
   const records = await AcademicRecord.find({ student_id: profileId }).lean();
   const passed = new Set(latestAttempts(records).filter((r) => isPassingGrade(r.grade)).map((r) => r.course_code));
-  const inProgress = new Set(records.filter((r) => r.status === 'IN_PROGRESS').map((r) => r.course_code));
+  const inProgress = new Set(records.filter((r) => r.status === 'IN_PROGRESS' && !recordInTerm(r, term)).map((r) => r.course_code));
   // Req 61: a failed or unattended course the student has not passed since is mandatory, unless its removal was approved.
   const outstanding = records.filter((r) => ['FAILED', 'UNATTENDED'].includes(r.status) && !passed.has(r.course_code));
   const removed = new Set(outstanding.filter((r) => r.removal_approved).map((r) => r.course_code));
@@ -101,7 +110,7 @@ async function loadContext(studentRef, termId) {
   const [status, schedule, position, extra, preferences, offerings, courses] = await Promise.all([
     statusOf(profile),
     AdvisingSchedule.findOne({ student_id: profile._id, term_id: term._id }).lean(),
-    academicPosition(profile._id),
+    academicPosition(profile._id, term),
     activeExtraHours(profile._id, term._id),
     loadPreferences(profile._id),
     CourseOffering.find({ term_id: term._id }).lean(),
