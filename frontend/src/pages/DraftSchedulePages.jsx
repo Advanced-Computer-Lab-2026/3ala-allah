@@ -2,12 +2,13 @@
 //   Req 62 create an open draft (preferences shown)   Req 71 add an eligible course   Req 72 remove a non-mandatory course
 //   Req 73 selected / allowed / extra / remaining hours   Req 74 save and continue later
 //   Req 79 validation issues                            Req 80 mark Ready for Student Review
-// Slot assignment (Req 75-78) is Person 5's part: this tab shows the assigned slots and what is still missing.
+// Slot assignment (Req 75-78) is Person 5's part: the "Slots" button of a course opens DraftSlotPicker.jsx.
 import { useCallback, useEffect, useState } from 'react';
 import WeeklyCalendar from '../../../components/Offerings/WeeklyCalendar';
 import '../../../components/Offerings/offerings.css';
 import api, { errorMessage } from '../api/api';
 import { Alert, Badge, Button, Card, ErrorText, Loading, Muted, StatusBadge, Table, fmtDateTime, inputClass, useApi } from '../ui';
+import { DraftSlotPicker } from './DraftSlotPicker';
 
 const BASE = '/draft-schedules';
 const TYPE = { LECTURE: 'Lecture', TUTORIAL: 'Tutorial', LAB: 'Lab' };
@@ -129,7 +130,8 @@ export function DraftSchedulePanel({ studentRef }) {
   const view = useApi(`${BASE}/${studentRef}`, termId ? { termId } : undefined);
   const [data, setData] = useState(null);
   const [notes, setNotes] = useState('');
-  useEffect(() => { setTermId(''); }, [studentRef]);
+  const [slotsFor, setSlotsFor] = useState(null); // course code whose slots are open (Req 75-78)
+  useEffect(() => { setTermId(''); setSlotsFor(null); }, [studentRef]);
   useEffect(() => { if (view.data) { setData(view.data); setNotes(view.data.draft?.notes ?? ''); } }, [view.data]);
   const apply = useCallback((d) => { if (d?.term) { setData(d); setNotes(d.draft?.notes ?? ''); } }, []);
   const [state, run, setState] = useAction(apply);
@@ -214,11 +216,23 @@ export function DraftSchedulePanel({ studentRef }) {
                 {c.missing_slot_types.length > 0 && <div className="text-error-text">Missing: {c.missing_slot_types.map((t) => TYPE[t]).join(', ')}</div>}
               </div>
             ) },
-            { key: 'remove', label: '', className: 'text-right', render: (c) => (c.can_remove
-              ? <Button variant="tertiary" disabled={!d.editable || state.busy} onClick={() => remove(c)}>Remove</Button>
-              : <span className="text-xs text-gray-500">{c.remove_blocked_reason}</span>) },
+            { key: 'remove', label: '', className: 'text-right', render: (c) => (
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                <Button variant="secondary" disabled={state.busy} onClick={() => setSlotsFor(c.course_code)}>
+                  {!d.editable ? 'View slots' : c.slots.length ? 'Slots' : 'Assign slots'}
+                </Button>
+                {c.can_remove
+                  ? <Button variant="tertiary" disabled={!d.editable || state.busy} onClick={() => remove(c)}>Remove</Button>
+                  : <span className="text-xs text-gray-500">{c.remove_blocked_reason}</span>}
+              </div>
+            ) },
           ]} />
       </Card>
+
+      {slotsFor && d.courses.some((c) => c.course_code === slotsFor) && (
+        <DraftSlotPicker key={slotsFor} studentRef={studentRef} termId={tid} courseCode={slotsFor} version={d.version}
+          onChanged={applyFromAdd} onClose={() => setSlotsFor(null)} />
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <Card title="Validation" actions={<Badge tone={d.blocking_issues ? 'red' : 'green'}>{d.blocking_issues ? `${d.blocking_issues} blocking` : 'Valid'}</Badge>}>
