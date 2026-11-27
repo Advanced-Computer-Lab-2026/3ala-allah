@@ -12,6 +12,8 @@
 //   MANDATORY_COURSE_REMOVAL  student_profiles.pending_request_types (flag only)   -> Coordinator
 //   GRADUATION_PLAN           GraduationPlan SUBMITTED                             -> Coordinator
 //   EXIT_EXAM                 ExitExamRequest PENDING                              -> Coordinator
+//   FINANCIAL_REVERSAL        ExtraHoursFinancialRecord with an Advisor's reversal_request, not reversed yet
+//                                                                                  -> Coordinator (Person 9, Req 102/120)
 //   SWAP                      ScheduleRequest (kind SWAP, Open)                    -> a swap partner
 // Completed normal-student swaps are counted too (they need no action).
 // Each request carries its `id`, so the page can link to the screen where it is handled.
@@ -22,6 +24,7 @@ const ScheduleRequest = require('../models/ScheduleRequest');
 const ExtraHoursRequest = require('../models/ExtraHoursRequest');
 const ExitExamRequest = require('../models/ExitExamRequest');
 const GraduationPlan = require('../models/GraduationPlan');
+const FinancialRecord = require('../models/ExtraHoursFinancialRecord');
 const { computeWorkflow, NORMAL_STATUSES, ADVISING_STATUSES, BLOCKING_STEP } = require('./workflowStatus');
 
 const REQUEST_TYPES = [
@@ -30,6 +33,7 @@ const REQUEST_TYPES = [
   { key: 'MANDATORY_COURSE_REMOVAL', label: 'Mandatory-course removal', waitingOn: 'Coordinator' },
   { key: 'GRADUATION_PLAN', label: 'Graduation plan', waitingOn: 'Coordinator' },
   { key: 'EXIT_EXAM', label: 'Exit exam', waitingOn: 'Coordinator' },
+  { key: 'FINANCIAL_REVERSAL', label: 'Financial reversal', waitingOn: 'Coordinator' },
   { key: 'SWAP', label: 'Group swap', waitingOn: 'Swap partner' },
 ];
 const TYPE = Object.fromEntries(REQUEST_TYPES.map((t) => [t.key, t]));
@@ -49,12 +53,14 @@ async function loadRequests(profiles) {
     list.push({ type, id: null, label: TYPE[type].label, waitingOn: TYPE[type].waitingOn, reference: null, detail: null, since: null, ...extra });
   };
 
-  const [schedule, extraHours, exitExams, plans, completedSwaps] = await Promise.all([
+  const [schedule, extraHours, exitExams, plans, completedSwaps, reversals] = await Promise.all([
     ScheduleRequest.find({ $or: [{ kind: 'SLOT_CHANGE', status: 'Pending' }, { kind: 'SWAP', status: 'Open' }] }).lean(),
     ExtraHoursRequest.find({ status: { $in: ['PENDING_APPROVAL', 'AWAITING_PAYMENT_CHOICE'] } }).select('student_id request_number status total_hours created_at').lean(),
     ExitExamRequest.find({ status: 'PENDING' }).select('student_id request_number course_code created_at').lean(),
     GraduationPlan.find({ status: 'SUBMITTED' }).select('student_id submitted_at').lean(),
     ScheduleRequest.countDocuments({ kind: 'SWAP', status: 'Completed' }),
+    FinancialRecord.find({ reversal_request: { $ne: null }, reversal: null })
+      .select('student_id request_number status amount reversal_request').lean(),
   ]);
 
   for (const r of schedule) {
@@ -72,6 +78,10 @@ async function loadRequests(profiles) {
   }
   for (const r of exitExams) add(r.student_id, 'EXIT_EXAM', { id: r._id, reference: r.request_number, detail: r.course_code, since: r.created_at });
   for (const r of plans) add(r.student_id, 'GRADUATION_PLAN', { id: r._id, since: r.submitted_at });
+  for (const r of reversals) {
+    add(r.student_id, 'FINANCIAL_REVERSAL', { id: r._id, reference: r.request_number, since: r.reversal_request.at,
+      detail: `${r.status === 'DEFERRED' ? 'cancel deferred charge' : 'refund'} of EGP ${(r.amount / 100).toFixed(2)}` });
+  }
   // Mandatory-course removal requests are only known through the profile flag the feature maintains.
   for (const p of profiles.values()) {
     if ((p.pending_request_types || []).includes('MANDATORY_COURSE_REMOVAL')) add(p._id, 'MANDATORY_COURSE_REMOVAL', {});

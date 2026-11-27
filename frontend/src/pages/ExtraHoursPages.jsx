@@ -164,6 +164,44 @@ function WithdrawBox({ request, onDone }) {
   );
 }
 
+/**
+ * Person 9 (Req 102, 120): after payment or deferral the request cannot be withdrawn; the Advisor asks for it to be
+ * cancelled instead. Every Coordinator is notified and refunds it (or cancels the deferred charge) in Financial records.
+ */
+function CancellationRequestBox({ request, onDone }) {
+  const settled = ['PAID', 'DEFERRED'].includes(request.status);
+  const state = useApi(settled ? `/extra-hours-finance/requests/${request.id}/reversal-request` : null);
+  const [reason, setReason] = useState('');
+  const [action, run] = useAction(() => { state.reload(); onDone?.(); });
+  if (!settled || !state.data) return null;
+  const s = state.data;
+  const refund = s.action === 'REFUND';
+  const submit = () => {
+    if (!window.confirm(`Ask the Coordinator to cancel ${request.request_number} and ${refund ? `refund ${money(s.amount_egp)} to the student's wallet` : `remove the ${money(s.amount_egp)} deferred charge`}? The extra hours will be revoked.`)) return;
+    run(() => api.post(`/extra-hours-finance/requests/${request.id}/reversal-request`, { reason }), 'Cancellation requested. The Coordinator has been notified.');
+  };
+  return (
+    <div className="mt-4 border-t border-gray-200 pt-4">
+      <h3 className="mb-1 text-sm font-semibold text-gray-900">Cancel this request</h3>
+      {s.pending && <Alert tone="warning">Cancellation requested{s.pending.by ? ` by ${s.pending.by}` : ''} on {fmtDateTime(s.pending.at)}: {s.pending.reason}. Waiting for the Coordinator.</Alert>}
+      {s.completed && <Alert tone="info">{s.completed.type === 'REFUND' ? 'Refunded to the student\'s wallet' : 'Deferred charge cancelled'} on {fmtDateTime(s.completed.at)}.</Alert>}
+      {action.ok && <Alert tone="success">{action.ok}</Alert>}
+      {s.can_request && (
+        <>
+          <p className="mb-2 text-sm text-gray-500">
+            {refund ? `The student paid ${money(s.amount_egp)}. ` : `${money(s.amount_egp)} is deferred to the next installment. `}
+            The Coordinator {refund ? 'refunds it to the student\'s wallet' : 'removes it from the installment'} and the extra hours are revoked.
+          </p>
+          <ErrorText>{action.err}</ErrorText>
+          <textarea className={`${inputClass} w-full`} rows={2} maxLength={500} placeholder="Reason (required)" aria-label="Cancellation reason"
+            value={reason} onChange={(e) => setReason(e.target.value)} />
+          <div className="mt-2"><Button variant="danger" disabled={action.busy || reason.trim().length < 3} onClick={submit}>{action.busy ? 'Sending…' : 'Request cancellation'}</Button></div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Opens one request for an Advisor (own request: with the withdraw box). */
 function AdvisorRequestCard({ id, onClose, onChanged }) {
   const { data, error, loading, reload } = useApi(`${BASE}/${id}`);
@@ -172,7 +210,12 @@ function AdvisorRequestCard({ id, onClose, onChanged }) {
     <Card title={data ? `Request ${data.request.request_number}` : 'Request'} actions={<Button variant="ghost" onClick={onClose}>Close</Button>}>
       {loading && !data && <Loading />}
       <ErrorText>{error}</ErrorText>
-      {data && <RequestDetails request={data.request}><WithdrawBox request={data.request} onDone={changed} /></RequestDetails>}
+      {data && (
+        <RequestDetails request={data.request}>
+          <WithdrawBox request={data.request} onDone={changed} />
+          <CancellationRequestBox request={data.request} onDone={changed} />
+        </RequestDetails>
+      )}
     </Card>
   );
 }
@@ -332,7 +375,8 @@ export function CoordinatorExtraHoursPage() {
   const [filters, setFilters] = useState(EMPTY);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState(null);
+  const [query] = useSearchParams();
+  const [openId, setOpenId] = useState(() => query.get('open')); // ?open=<id>: a link from the Pending work dashboard
   const [message, setMessage] = useState('');
   const options = useApi(`${BASE}/options`);
   const active = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));

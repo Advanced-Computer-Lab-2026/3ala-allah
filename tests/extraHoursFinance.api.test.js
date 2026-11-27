@@ -306,3 +306,66 @@ test('recordPayment / recordDeferredCharge reject bad input from the payment flo
   await assert.rejects(finance.recordPayment({ requestId: req.gateway._id, method: 'GATEWAY', transactionReference: 'gw_ok_7781' }),
     { code: 11000 }); // the same gateway reference cannot be recorded twice
 });
+
+// ---- Req 102 "cancelled request" + Req 120: the Advisor asks, the Coordinator is notified and acts ----
+test('Req 102/120: the student\'s Advisor asks for a paid request to be cancelled; Coordinators are notified and refund it', async () => {
+  await makeUser('otherAdv', 'Other Advisor', 'ADVISOR');
+  await makeRequest('toCancel', u.omar, 'EH-2026-0009', [course('CSEN903', 2, false, 'PENDING')], 'PAID');
+  const paid = await finance.recordPayment({ requestId: req.toCancel._id, method: 'GATEWAY', transactionReference: 'gw_cancel_01', by: u.omar._id });
+  const path = `${BASE}/requests/${req.toCancel._id}/reversal-request`;
+  const ask = (user, reason) => request(app).post(path).set(auth(user)).send({ reason });
+
+  // who may ask
+  await request(app).get(path).set(auth(u.coord)).expect(403); //    Coordinators act on it, they do not ask
+  await ask(u.otherAdv, 'Not my student').expect(403); //            only the student's (requesting or assigned) Advisor
+  await ask(u.omar, 'student').expect(403);
+  const before = await request(app).get(path).set(auth(u.advisor)).expect(200);
+  assert.equal(before.body.can_request, true);
+  assert.equal(before.body.action, 'REFUND');
+  await ask(u.advisor, '').expect(400); //                            a reason is required
+
+  const res = await ask(u.advisor, 'Student withdrew from the course').expect(201);
+  assert.equal(res.body.can_request, false);
+  assert.equal(res.body.pending.reason, 'Student withdrew from the course');
+  await ask(u.advisor, 'again').expect(409); //                        only once
+
+  // Req 120: every Coordinator gets one notification that needs action
+  const notes = await Notification.find({ user_id: u.coord._id, message: /asked to cancel extra-hours request EH-2026-0009/ }).lean();
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].message, /refund the payment of EGP 1600\.00/);
+
+  // the record is flagged and can be filtered; the dashboard lists it as waiting for the Coordinator
+  const flagged = await get(u.coord, '/records', { reversalRequested: 'true' }).expect(200);
+  assert.deepEqual(flagged.body.records.map((r) => r.id), [paid._id]);
+  assert.equal(flagged.body.records[0].reversal_requested, true);
+  const details = await get(u.coord, `/records/${paid._id}`).expect(200);
+  assert.equal(details.body.reversal_requested_by, 'Amr');
+  const dash = await request(app).get('/api/dashboard/pending-work').set(auth(u.coord)).expect(200);
+  const reversalGroup = dash.body.groups.requestType.find((g) => g.key === 'FINANCIAL_REVERSAL');
+  assert.equal(reversalGroup?.count, 1, 'the dashboard counts the reversal request');
+  const omarRow = dash.body.students.find((s) => s.studentId === '54-2002');
+  assert.ok(omarRow.requests.some((r) => r.type === 'FINANCIAL_REVERSAL' && r.id === paid._id && r.reference === 'EH-2026-0009'));
+
+  // the Coordinator refunds it: the request is no longer waiting, and the Advisor sees it done
+  await reverse(u.coord, paid._id, 'Student withdrew from the course').expect(200);
+  assert.equal((await get(u.coord, '/records', { reversalRequested: 'true' }).expect(200)).body.total, 0);
+  const after = await request(app).get(path).set(auth(u.advisor)).expect(200);
+  assert.equal(after.body.can_request, false);
+  assert.equal(after.body.completed.type, 'REFUND');
+  await ask(u.advisor, 'once more').expect(409); //                     nothing left to cancel
+});
+
+test('Req 102/120: a failed or unsettled request cannot be cancelled this way; an assigned Advisor may ask for a deferred one', async () => {
+  await makeRequest('unpaid', u.omar, 'EH-2026-0010', [course('CSEN904', 2, false, null)], 'FAILED');
+  await finance.recordPayment({ requestId: req.unpaid._id, method: 'GATEWAY', transactionReference: 'gw_fail_02', status: 'FAILED', failureReason: 'Declined' });
+  await request(app).post(`${BASE}/requests/${req.unpaid._id}/reversal-request`).set(auth(u.advisor)).send({ reason: 'Nothing was paid' }).expect(409);
+
+  await StudentProfile.updateOne({ _id: u.omar._id }, { assigned_advisor_id: u.otherAdv._id });
+  await makeRequest('deferred2', u.omar, 'EH-2026-0011', [course('CSEN905', 2, false, 'PENDING')], 'DEFERRED');
+  await finance.recordDeferredCharge({ requestId: req.deferred2._id, installment: { label: 'Spring 2027 installment' } });
+  const res = await request(app).post(`${BASE}/requests/${req.deferred2._id}/reversal-request`).set(auth(u.otherAdv))
+    .send({ reason: 'Course dropped from the plan' }).expect(201);
+  assert.equal(res.body.action, 'CHARGE_CANCELLATION');
+  const note = await Notification.findOne({ user_id: u.coord._id, message: /EH-2026-0011/ }).lean();
+  assert.match(note.message, /cancel the deferred charge of EGP 1600\.00/);
+});

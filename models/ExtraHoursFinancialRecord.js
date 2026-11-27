@@ -65,6 +65,16 @@ const recordSchema = new mongoose.Schema({
 
   status: { type: String, enum: RECORD_STATUSES, required: true },
   record_date: { type: Date, required: true }, // paid / attempted / deferral confirmed — the "relevant date" (Req 98)
+  // An Advisor asked for the request to be cancelled and its charge reversed (Req 102 "cancelled request", Req 120).
+  // The Coordinator acts on it with reverseRecord; the request stays here as part of the history.
+  reversal_request: {
+    type: new mongoose.Schema({
+      by: { type: String, ref: 'User', required: true },
+      at: { type: Date, default: Date.now },
+      reason: { type: String, trim: true, maxlength: 500, required: true },
+    }, { _id: false }),
+    default: null,
+  },
   reversal: { type: reversalSchema, default: null },
   history: { type: [historySchema], default: [] },
 }, { collection: 'extra_hours_financial_records', timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } });
