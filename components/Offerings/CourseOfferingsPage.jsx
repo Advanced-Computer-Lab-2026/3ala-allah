@@ -6,7 +6,7 @@
 //
 // Administrator page. Coordinators and Advisors may open it read-only; the buttons that
 // change something are hidden for them and the API refuses them anyway.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import api, { errorMessage, TYPE_LABEL, TYPE_TONE, DAY_LABEL, capacityTone, timeText, courseStyle } from './api';
 import OfferingForm from './OfferingForm';
 import WeeklyCalendar from './WeeklyCalendar';
@@ -99,10 +99,80 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
     await act(() => api.delete(`/offerings/${offering._id}/slots/${slot._id}`));
   };
 
+  // Hooks stay above the early returns below.
+  const expandedRef = useRef(null);
+  // When another offering is opened, keep its row on screen (closing one above it can move it up). Only scrolls
+  // when the row is out of view, and never on other re-renders.
+  useEffect(() => { expandedRef.current?.previousElementSibling?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); }, [selected?._id]);
   if (!options) return <div className="off-state">{error || 'Loading…'}</div>;
   if (!options.terms.length) return <div className="off-state">No academic term exists yet. Create one first (Req 16).</div>;
 
   const set = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
+
+  // Req 23: the opened offering's details. They open right under its row in the list.
+  const selectedInList = Boolean(selected) && offerings.some((o) => o._id === selected._id);
+  const details = selected && (
+      <div className="off-card off-card-inline">
+        <div className="off-header">
+          <div>
+            <h3 className="off-title">{selected.course_code} — {selected.course_name}</h3>
+            <p className="off-muted off-small">
+              {selected.season} {selected.academic_year} ·{' '}
+              {selected.instructors.join(', ') || 'no instructor yet'} ·{' '}
+              {selected.total_assigned}/{selected.total_capacity} seats taken
+            </p>
+          </div>
+          <div className="off-actions">
+            {isAdmin && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setEditing(selected)}>Edit</button>}
+            {isAdmin && <button className="off-btn off-btn-danger off-btn-small" disabled={busy} onClick={() => removeOffering(selected)}>Delete</button>}
+            <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setSelected(null)}>Close</button>
+          </div>
+        </div>
+
+        {Boolean(selected.usedBy?.templates?.length) && (
+          <p className="off-small off-muted">
+            Used by the standard schedule of{' '}
+            {selected.usedBy.templates.map((t) => `${t.major} semester ${t.semester} group ${t.study_group}`).join(', ')}
+            {selected.usedBy.students ? ` · ${selected.usedBy.students} student(s)` : ''}
+          </p>
+        )}
+
+        <table className="off-table">
+          <thead>
+            <tr><th>Type</th><th>Group</th><th>Day</th><th>Time</th><th>Room</th><th>Seats</th><th>Remaining</th>{isAdmin && <th />}</tr>
+          </thead>
+          <tbody>
+            {selected.groups.map((slot) => (
+              <tr key={slot._id}>
+                <td><Pill tone={TYPE_TONE[slot.type]}>{TYPE_LABEL[slot.type]}</Pill></td>
+                <td className="off-strong">{slot.group_number}</td>
+                <td>{DAY_LABEL[slot.day]}</td>
+                <td className="off-mono">{timeText(slot)}</td>
+                <td className="off-mono">{slot.room}</td>
+                <td>{slot.assigned_count}/{slot.max_capacity}</td>
+                <td><Pill tone={capacityTone(slot)}>{slot.remaining_capacity} left</Pill></td>
+                {isAdmin && (
+                  <td>
+                    <button className="off-btn off-btn-danger off-btn-small" disabled={busy || slot.assigned_count > 0}
+                      title={slot.assigned_count > 0 ? 'Students are assigned to this group' : 'Delete this slot'}
+                      onClick={() => removeSlot(selected, slot)}>Delete</button>
+                  </td>
+                )}
+              </tr>
+            ))}
+            {!selected.groups.length && <tr><td colSpan={isAdmin ? 8 : 7} className="off-state">This offering has no groups yet.</td></tr>}
+          </tbody>
+        </table>
+
+        <h4 className="off-title">Weekly view</h4>
+        <WeeklyCalendar
+          slots={selected.groups.map((g) => ({ ...g, course_code: selected.course_code }))}
+          labelBy="group"
+          offLabel=""
+          emptyText="This offering has no groups yet."
+        />
+      </div>
+  );
 
   return (
     <div className="off-page">
@@ -217,8 +287,8 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
           </thead>
           <tbody>
             {offerings.map((offering) => (
+              <React.Fragment key={offering._id}>
               <tr
-                key={offering._id}
                 className={selected?._id === offering._id ? 'off-selected' : ''}
                 onClick={() => open(offering)}
                 tabIndex={0}
@@ -251,6 +321,12 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
                   </td>
                 )}
               </tr>
+              {selected?._id === offering._id && (
+                <tr className="off-expanded" ref={expandedRef}>
+                  <td colSpan={isAdmin ? 7 : 6}>{details}</td>
+                </tr>
+              )}
+              </React.Fragment>
             ))}
             {!offerings.length && (
               <tr><td colSpan={isAdmin ? 7 : 6} className="off-state">No offering matches these filters.</td></tr>
@@ -259,68 +335,8 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
         </table>
       </div>
 
-      {selected && (
-        <div className="off-card">
-          <div className="off-header">
-            <div>
-              <h3 className="off-title">{selected.course_code} — {selected.course_name}</h3>
-              <p className="off-muted off-small">
-                {selected.season} {selected.academic_year} ·{' '}
-                {selected.instructors.join(', ') || 'no instructor yet'} ·{' '}
-                {selected.total_assigned}/{selected.total_capacity} seats taken
-              </p>
-            </div>
-            <div className="off-actions">
-              {isAdmin && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setEditing(selected)}>Edit</button>}
-              {isAdmin && <button className="off-btn off-btn-danger off-btn-small" disabled={busy} onClick={() => removeOffering(selected)}>Delete</button>}
-              <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setSelected(null)}>Close</button>
-            </div>
-          </div>
-
-          {Boolean(selected.usedBy?.templates?.length) && (
-            <p className="off-small off-muted">
-              Used by the standard schedule of{' '}
-              {selected.usedBy.templates.map((t) => `${t.major} semester ${t.semester} group ${t.study_group}`).join(', ')}
-              {selected.usedBy.students ? ` · ${selected.usedBy.students} student(s)` : ''}
-            </p>
-          )}
-
-          <table className="off-table">
-            <thead>
-              <tr><th>Type</th><th>Group</th><th>Day</th><th>Time</th><th>Room</th><th>Seats</th><th>Remaining</th>{isAdmin && <th />}</tr>
-            </thead>
-            <tbody>
-              {selected.groups.map((slot) => (
-                <tr key={slot._id}>
-                  <td><Pill tone={TYPE_TONE[slot.type]}>{TYPE_LABEL[slot.type]}</Pill></td>
-                  <td className="off-strong">{slot.group_number}</td>
-                  <td>{DAY_LABEL[slot.day]}</td>
-                  <td className="off-mono">{timeText(slot)}</td>
-                  <td className="off-mono">{slot.room}</td>
-                  <td>{slot.assigned_count}/{slot.max_capacity}</td>
-                  <td><Pill tone={capacityTone(slot)}>{slot.remaining_capacity} left</Pill></td>
-                  {isAdmin && (
-                    <td>
-                      <button className="off-btn off-btn-danger off-btn-small" disabled={busy || slot.assigned_count > 0}
-                        title={slot.assigned_count > 0 ? 'Students are assigned to this group' : 'Delete this slot'}
-                        onClick={() => removeSlot(selected, slot)}>Delete</button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {!selected.groups.length && <tr><td colSpan={isAdmin ? 8 : 7} className="off-state">This offering has no groups yet.</td></tr>}
-            </tbody>
-          </table>
-
-          <h4 className="off-title">Weekly view</h4>
-          <WeeklyCalendar
-            slots={selected.groups.map((g) => ({ ...g, course_code: selected.course_code }))}
-            labelBy="group"
-            offLabel=""
-            emptyText="This offering has no groups yet."
-          />
-        </div>
-      )}
+      {/* An offering that the filters hide (e.g. one just created) still opens, below the list. */}
+      {selected && !selectedInList && details}
     </div>
   );
 }

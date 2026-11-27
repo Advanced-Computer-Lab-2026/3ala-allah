@@ -11,7 +11,8 @@ const { computeWorkflow } = require('../services/workflowStatus');
 
 // Req 31: an Advising Student never sees an incomplete draft. The schedule appears once an Advisor or
 // Coordinator marks it Ready for Student Review, and stays visible through to the processed schedule.
-const HIDDEN_FROM_STUDENT = ['Not Started', 'Draft'];
+// Req 82 (P5): a reopened schedule is hidden again until it is marked Ready for Student Review again.
+const HIDDEN_FROM_STUDENT = ['Not Started', 'Draft', 'Reopened'];
 const NOT_READY = 'Your schedule is not ready yet. It appears here once your Advisor marks it Ready for Student Review.';
 
 async function loadNormalStudent(studentId) {

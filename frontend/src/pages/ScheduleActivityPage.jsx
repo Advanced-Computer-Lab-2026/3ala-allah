@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import api from '../api/api';
 import { Page, Card, Button, Table, Pager, ErrorText, Loading, inputClass, useApi } from '../ui';
+// Req 123-126 (P6). With `studentId` it is one student's history, shown as the "Schedule activity" tab of the student's
+// details (no page title of its own); without it, the global history page.
 export default function ScheduleActivityPage({ studentId }) {
   const empty = { search: '', action: '', from: '', to: '' };
   const [draft, setDraft] = useState(empty);
@@ -17,7 +19,8 @@ export default function ScheduleActivityPage({ studentId }) {
       a.href = url; a.download = 'schedule-activity.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch { setError('Export failed. Check your date filters or narrow the results and retry.'); }
   }
-  return <Page title="Schedule activity" subtitle="Processing and reopening history. Dates and times use the university timezone (Cairo).">
+  const content = <>
+    {studentId && <p className="mb-3 text-sm text-gray-600">This student's processing and reopening history. Dates and times use the university timezone (Cairo).</p>}
     <Card><form className="flex flex-wrap gap-3" onSubmit={e => { e.preventDefault(); setFilters({ ...draft }); setPage(1); }}>
       <input className={`${inputClass} w-full sm:min-w-[300px] sm:flex-1`} aria-label="Search activity" placeholder="Student ID, staff name or GUC email" value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} />
       <select className={inputClass} aria-label="Action" value={draft.action} onChange={e => setDraft({ ...draft, action: e.target.value })}>
@@ -37,5 +40,7 @@ export default function ScheduleActivityPage({ studentId }) {
         { key: 'reason', label: 'Reason' },
       ]} /><Pager page={list.data.page} totalPages={list.data.totalPages} total={list.data.total} onPage={setPage} />
     </>}</Card>
-  </Page>;
+  </>;
+  if (studentId) return content;
+  return <Page title="Schedule activity" subtitle="Processing and reopening history. Dates and times use the university timezone (Cairo).">{content}</Page>;
 }

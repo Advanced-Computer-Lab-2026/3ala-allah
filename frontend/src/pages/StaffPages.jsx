@@ -32,8 +32,9 @@ const plain = (list = []) => list.map((v) => ({ value: String(v), label: String(
 /**
  * Tabs with one advising student's records. `canSeeRecords` is false for the Administrator (Req 54-58, 61 are staff-only).
  * `isAdvisor`: the Advisor can request an exit exam from the Exit exam tab (Req 108); the Coordinator only views it.
+ * `canSeeActivity`: the Coordinator and the Administrator see the student's schedule activity history (Req 123, P6).
  */
-function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
+function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false, canSeeActivity = false }) {
   const advising = student.studentType === 'ADVISING';
   const tabs = [
     { id: 'schedule', label: 'Schedule' },
@@ -46,6 +47,7 @@ function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
       { id: 'exit-exam', label: 'Exit exam' },
       ...(isAdvisor ? [{ id: 'extra-hours', label: 'Extra hours' }] : []), // Person 8, Req 83: only the Advisor requests them
     ] : []),
+    ...(advising && canSeeActivity ? [{ id: 'activity', label: 'Schedule activity' }] : []), // P6, Req 123
   ];
   const [tab, setTab] = useState('schedule');
   useEffect(() => { setTab('schedule'); }, [student.id]);
@@ -60,6 +62,7 @@ function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false }) {
       {tab === 'preferences' && <div className="adv-page" style={{ padding: 0, maxWidth: 'none' }}><StudentPreferences studentId={student.id} /></div>}
       {tab === 'exit-exam' && <ExitExamPanel studentRef={student.id} canRequest={isAdvisor} />}
       {tab === 'extra-hours' && <ExtraHoursPanel studentRef={student.id} />}
+      {tab === 'activity' && <ScheduleActivityPage studentId={student.id} />}
     </>
   );
 }
@@ -167,8 +170,7 @@ function StudentDetails({ id, role, onClose }) {
               )}
             </div>
           </div>
-          {data.student.studentType === 'ADVISING' && <ScheduleActivityPage studentId={id} />}
-          <StudentRecordTabs student={data.student} canSeeRecords={role === 'COORDINATOR'} />
+          <StudentRecordTabs student={data.student} canSeeRecords={role === 'COORDINATOR'} canSeeActivity={['COORDINATOR', 'ADMIN'].includes(role)} />
         </>
       )}
     </Card>

@@ -300,3 +300,22 @@ test('Req 80: mark a complete and valid schedule Ready for Student Review', asyn
   await put(u.adv, '/55-1001', { notes: 'late' }).expect(409);
   await del(u.adv, '/55-1001/courses/DRF%20301').expect(409);
 });
+
+test('a course removed from the draft can be added back although the records show it in progress in that same term', async () => {
+  // In-progress records of the term the draft is for are that term's own courses; only another term's stop a course.
+  await makeUser('rana', 'Rana Readd', 'STUDENT', { guc_student_id: '55-1009' });
+  await AcademicRecord.create([
+    { student_id: u.rana._id, course_code: 'DRF 301', status: 'IN_PROGRESS', semester_taken: 'SPRING', academic_year: '2026-2027' },
+    { student_id: u.rana._id, course_code: 'DRF 304', status: 'IN_PROGRESS', semester_taken: 'WINTER', academic_year: '2026-2027' },
+  ]);
+  await post(u.adv, '/55-1009', { termId: spring._id }).expect(201);
+  const add = () => post(u.adv, '/55-1009/courses', { courseCode: 'DRF 301', termId: spring._id });
+  await add().expect(200);
+  await del(u.adv, '/55-1009/courses/DRF%20301', { termId: spring._id }).expect(200);
+
+  const list = (await get(u.adv, '/55-1009/eligible-courses', { termId: spring._id }).expect(200)).body;
+  assert.ok(list.eligible.some((c) => c.course_code === 'DRF 301'), 'offered again after the removal');
+  assert.strictEqual(list.not_eligible.find((c) => c.course_code === 'DRF 304').reason, 'The student is taking it right now.');
+  const again = await add().expect(200);
+  assert.deepStrictEqual(again.body.draft.courses.map((c) => c.course_code), ['DRF 301']);
+});
