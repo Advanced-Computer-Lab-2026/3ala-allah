@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import api, { errorMessage } from '../Catalogue/api';
 
-export default function AdvisorList() {
+export default function AdvisorList({ onChanged }) {
   const [advisors, setAdvisors] = useState([]);
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -13,14 +13,14 @@ export default function AdvisorList() {
   };
   useEffect(() => { load(); }, []);
 
-  const add = async (e) => {
-    e.preventDefault();
+  const add = async (e, gucEmail = email) => {
+    e?.preventDefault();
     setMessage(''); setError('');
     try {
-      const { data } = await api.post('/advisors/add', { guc_email: email });
+      const { data } = await api.post('/advisors/add', { guc_email: gucEmail });
       setMessage(`${data.advisor.full_name} — ${data.message}`);
       setEmail('');
-      load();
+      load(); onChanged?.();
     } catch (err) { setError(errorMessage(err)); }
   };
 
@@ -30,13 +30,14 @@ export default function AdvisorList() {
     try {
       const { data } = await api.delete(`/advisors/remove/${encodeURIComponent(advisor.guc_email)}`);
       setMessage(`${advisor.full_name} — ${data.message} (${data.unassigned_students} student(s) unassigned)`);
-      load();
+      load(); onChanged?.();
     } catch (err) { setError(errorMessage(err)); }
   };
 
   return (
     <div className="advisor-list">
       <h3>Advisors</h3>
+      <p className="adv-hint">Enter an advisor's GUC email to add them. Removing an advisor unassigns their students but keeps their past actions in the history.</p>
       <form onSubmit={add}>
         <input type="email" placeholder="advisor@guc.edu.eg" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <button type="submit">Add advisor</button>
@@ -51,7 +52,9 @@ export default function AdvisorList() {
               <td>{a.full_name}</td>
               <td>{a.guc_email}</td>
               <td>{a.advising_active ? 'Yes' : 'No'}</td>
-              <td>{a.advising_active && <button onClick={() => remove(a)}>Remove</button>}</td>
+              <td className="adv-actions">{a.advising_active
+                ? <button type="button" className="danger" onClick={() => remove(a)}>Remove</button>
+                : <button type="button" className="secondary" onClick={() => add(null, a.guc_email)}>Add back</button>}</td>
             </tr>
           ))}
         </tbody>

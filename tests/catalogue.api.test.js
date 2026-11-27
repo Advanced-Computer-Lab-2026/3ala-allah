@@ -9,6 +9,7 @@ const request = require('supertest');
 const User = require('../models/User');
 const Course = require('../models/Course');
 const AcademicTerm = require('../models/AcademicTerm');
+const AcademicRecord = require('../models/AcademicRecord');
 const { catalogueDocs } = require('../data/curriculum');
 const { memoryModel } = require('./helpers/memoryModels');
 
@@ -30,6 +31,7 @@ memoryModel(User, [admin, coordinator, student]);
 memoryModel(AuthSession, []);
 const courses = memoryModel(Course, catalogueDocs().map((d) => ({ _id: randomUUID(), ...d })));
 const terms = memoryModel(AcademicTerm, []);
+memoryModel(AcademicRecord, [{ _id: randomUUID(), student_id: 's1', course_code: 'CSEN 1070', status: 'PASSED' }]);
 
 // Log in through POST /api/auth/login (tokens need a stored session, so they cannot be made by hand).
 const tokens = {};
@@ -111,18 +113,34 @@ test('Req 18: administrator creates a course (incl. electives); bad input and du
   await as(coordinator).post('/api/catalogue/courses', { ...body, course_code: 'CSEN 1072' }).expect(403);
 });
 
-test('Req 20: administrator updates a course; code is fixed and loops are refused', async () => {
+test('Req 20: administrator updates a course; a used code is kept and loops are refused', async () => {
   const url = `/api/catalogue/courses/${encodeURIComponent('CSEN 1070')}`;
   const r = await as(admin).put(url, { course_name: 'Robotics and Autonomy', credit_hours: 6 }).expect(200);
   assert.equal(r.body.course.course_name, 'Robotics and Autonomy');
   assert.equal(r.body.course.credit_hours, 6);
   assert.deepEqual(r.body.course.prerequisites, ['CSEN 301']);
-  await as(admin).put(url, { course_code: 'CSEN 1099' }).expect(400);
+  // CSEN 1070 has an academic record, so its code stays
+  const used = await as(admin).put(url, { course_code: 'CSEN 1099' }).expect(409);
+  assert.match(used.body.errors.course_code, /1 academic record/);
   const loop = await as(admin).put(`/api/catalogue/courses/${encodeURIComponent('CSEN 102')}`, { prerequisites: ['CSEN 301'] }).expect(400);
   assert.match(loop.body.errors.prerequisites, /loop/);
   // DMET 502 keeps its special plan (sem 5 DMET, sem 7 CS) when only the name changes
   const d = await as(admin).put(`/api/catalogue/courses/${encodeURIComponent('DMET 502')}`, { course_name: 'Computer Graphics I' }).expect(200);
   assert.equal(d.body.course.curriculum.length, 2);
+});
+
+test('Req 20: an unused course can get a new code; a code in use or taken is refused', async () => {
+  await as(admin).post('/api/catalogue/courses', { course_code: 'CSEN 1201', course_name: 'Typo Course', credit_hours: 4,
+    course_type: 'ELECTIVE', majors: ['CS'], recommended_semester: 9, offering_season: 'BOTH', prerequisites: [] }).expect(201);
+  const taken = await as(admin).put(`/api/catalogue/courses/${encodeURIComponent('CSEN 1201')}`, { course_code: 'CSEN 102' }).expect(409);
+  assert.match(taken.body.errors.course_code, /already in the catalogue/);
+  const r = await as(admin).put(`/api/catalogue/courses/${encodeURIComponent('CSEN 1201')}`, { course_code: 'csen 1202' }).expect(200);
+  assert.equal(r.body.course.course_code, 'CSEN 1202');
+  assert.ok(courses.find((c) => c.course_code === 'CSEN 1202'));
+  assert.ok(!courses.find((c) => c.course_code === 'CSEN 1201'));
+  // CSEN 102 is a prerequisite of other courses, so it keeps its code
+  const pre = await as(admin).put(`/api/catalogue/courses/${encodeURIComponent('CSEN 102')}`, { course_code: 'CSEN 103X' }).expect(409);
+  assert.match(pre.body.errors.course_code, /prerequisites of/);
 });
 
 test('Req 21: delete a course; refused while other courses need it', async () => {

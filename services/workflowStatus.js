@@ -40,7 +40,7 @@ const BLOCKING_STEP = {
   'Pending Approval': 'Coordinator approval',
   'Awaiting Payment Choice': 'Student payment choice',
   'Deferred to Next Installment': 'Next installment payment',
-  'Ready to Process': 'Administrator processing',
+  'Ready to Process': 'Advisor or Coordinator processing', // Req 81: processing is an Advisor / Coordinator action
   Processed: 'None',
   Reopened: 'Advisor revising schedule',
 };
@@ -82,13 +82,16 @@ function computeWorkflow(studentType, actions = [], fallbackDate = null) {
  * @param {string} performedBy  users.user_id
  */
 async function recordWorkflowAction(studentId, actionType, performedBy, note, context = {}) {
-  if (['SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED'].includes(actionType)) {
+  // context.restore: the action only puts the student back to an earlier status (e.g. an extra-hours request was
+  // rejected or withdrawn). The schedule itself was not processed or reopened again, so no activity row or notice.
+  const logsActivity = ['SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED'].includes(actionType) && !context.restore;
+  if (logsActivity) {
     const tx = require('./schedulingTransaction');
     if (!tx.inSchedulingTransaction()) return tx.withSchedulingTransaction(() => recordWorkflowAction(studentId, actionType, performedBy, note, context));
   }
   const WorkflowAction = require('../models/WorkflowAction');
   let activity;
-  if (['SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED'].includes(actionType)) {
+  if (logsActivity) {
     activity = await require('./scheduleActivity').recordScheduleActivity({ studentId, actionType, performedBy, note, scheduleId: context.scheduleId });
     await require('./inAppNotifications').createNotification(studentId,
       actionType === 'SCHEDULE_PROCESSED' ? 'Your advising schedule has been processed. You can view and download it.' : `Your advising schedule was reopened: ${note}. It is hidden until ready for review again.`);

@@ -58,4 +58,14 @@ async function reverse(req, res) {
   res.json(await finance.reverseRecord(req.params.recordId, { reason: req.body?.reason, by: req.user._id }));
 }
 
-module.exports = { myHistory, myReceipt, list, options, exportRecords, details, reverse };
+// GET /api/extra-hours-finance/requests/:requestId/reversal-request   (Advisor)
+async function reversalRequestState(req, res) {
+  res.json(await finance.reversalRequestState(req.params.requestId, req.user._id));
+}
+
+// POST /api/extra-hours-finance/requests/:requestId/reversal-request   body { reason }   (Advisor; Req 102, 120)
+async function requestReversal(req, res) {
+  res.status(201).json(await finance.requestReversal(req.params.requestId, { reason: req.body?.reason, by: req.user._id }));
+}
+
+module.exports = { myHistory, myReceipt, list, options, exportRecords, details, reverse, reversalRequestState, requestReversal };

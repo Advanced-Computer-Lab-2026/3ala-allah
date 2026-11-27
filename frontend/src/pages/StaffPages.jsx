@@ -34,7 +34,7 @@ const plain = (list = []) => list.map((v) => ({ value: String(v), label: String(
  * `isAdvisor`: the Advisor can request an exit exam from the Exit exam tab (Req 108); the Coordinator only views it.
  * `canSeeActivity`: the Coordinator and the Administrator see the student's schedule activity history (Req 123, P6).
  */
-function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false, canSeeActivity = false }) {
+function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false, canSeeActivity = false, onChanged }) {
   const advising = student.studentType === 'ADVISING';
   const tabs = [
     { id: 'schedule', label: 'Schedule' },
@@ -55,7 +55,7 @@ function StudentRecordTabs({ student, canSeeRecords, isAdvisor = false, canSeeAc
     <>
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
       {tab === 'schedule' && <StaffSchedule studentId={student.id} />}
-      {tab === 'draft' && <DraftSchedulePanel studentRef={student.id} />}
+      {tab === 'draft' && <DraftSchedulePanel studentRef={student.id} onStatusChange={onChanged} />}
       {tab === 'history' && <AcademicHistory studentRef={student.id} />}
       {tab === 'transcript' && <Transcript studentRef={student.id} />}
       {tab === 'mandatory' && <MandatoryCourses studentId={student.id} />}
@@ -107,7 +107,7 @@ export function StudentDirectoryPage({ role }) {
           <div className="flex flex-wrap gap-2">
             <Select label="Type" value={filters.studentType} onChange={set('studentType')} options={o.studentTypes} />
             <Select label="Advisor" value={filters.advisor} onChange={set('advisor')} options={[{ value: 'none', label: 'No advisor' }, ...o.advisors]} />
-            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors)} />
+            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors).map((m) => (m.value === 'UNDECLARED' ? { ...m, label: 'Undeclared' } : m))} />
             <Select label="Semester" value={filters.semester} onChange={set('semester')} options={plain(o.semesters)} />
             <Select label="Standing" value={filters.standing} onChange={set('standing')} options={plain(o.standings)} />
             <Select label="Workflow status" value={filters.status} onChange={set('status')} options={plain(statuses)} />
@@ -118,7 +118,7 @@ export function StudentDirectoryPage({ role }) {
         )}
       </Card>
 
-      {openId && <StudentDetails id={openId} role={role} onClose={() => setOpenId(null)} />}
+      {openId && <StudentDetails id={openId} role={role} onClose={() => setOpenId(null)} onChanged={list.reload} />}
 
       <Card>
         <ErrorText>{list.error}</ErrorText>
@@ -135,11 +135,12 @@ export function StudentDirectoryPage({ role }) {
 }
 
 /** Req 9: the selected student's details, workflow history and records. */
-function StudentDetails({ id, role, onClose }) {
-  const { data, error, loading } = useApi(`/students/${id}`);
+function StudentDetails({ id, role, onClose, onChanged }) {
+  const { data, error, loading, reload } = useApi(`/students/${id}`);
+  const refresh = () => { reload(); onChanged?.(); }; // the status changed: refresh these details and the list
   return (
     <Card title={data ? `${data.student.fullName} (${data.student.studentId})` : 'Student'} actions={<Button variant="ghost" onClick={onClose}>Close</Button>}>
-      {loading && <Loading />}
+      {loading && !data && <Loading />}
       <ErrorText>{error}</ErrorText>
       {data && (
         <>
@@ -150,7 +151,7 @@ function StudentDetails({ id, role, onClose }) {
               ['Major / semester', `${data.student.major} · semester ${data.student.currentSemester}`],
               ['Academic standing', data.student.academicStanding],
               ['Assigned advisor', data.student.assignedAdvisor ? `${data.student.assignedAdvisor.fullName} (${data.student.assignedAdvisor.email})` : '—'],
-              ['Account', <Badge key="a" tone={data.student.accountStatus === 'ACTIVE' ? 'green' : 'red'}>{data.student.accountStatus}</Badge>],
+              ['Account', <Badge key="a" tone={data.student.accountStatus === 'ACTIVE' ? 'green' : 'red'}>{titleCase(data.student.accountStatus)}</Badge>],
               ['Workflow status', <StatusBadge key="s" status={data.student.workflowStatus} />],
               ['Blocking step', data.student.blockingStep],
               ['Last update', fmtDateTime(data.student.lastUpdated)],
@@ -170,7 +171,7 @@ function StudentDetails({ id, role, onClose }) {
               )}
             </div>
           </div>
-          <StudentRecordTabs student={data.student} canSeeRecords={role === 'COORDINATOR'} canSeeActivity={['COORDINATOR', 'ADMIN'].includes(role)} />
+          <StudentRecordTabs student={data.student} canSeeRecords={role === 'COORDINATOR'} canSeeActivity={['COORDINATOR', 'ADMIN'].includes(role)} onChanged={refresh} />
         </>
       )}
     </Card>
@@ -205,7 +206,7 @@ export function AdvisorDirectoryPage() {
           <div className="flex flex-wrap gap-2">
             <Select label="Advisor" value={filters.advisor} onChange={set('advisor')}
               options={[{ value: 'me', label: 'My assigned students' }, ...o.advisors.filter((a) => !a.isMe), { value: 'none', label: 'No advisor' }]} />
-            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors)} />
+            <Select label="Major" value={filters.major} onChange={set('major')} options={plain(o.majors).map((m) => (m.value === 'UNDECLARED' ? { ...m, label: 'Undeclared' } : m))} />
             <Select label="Advising reason" value={filters.advisingReason} onChange={set('advisingReason')} options={opts(o.advisingReasons)} />
             <Select label="Schedule status" value={filters.scheduleStatus} onChange={set('scheduleStatus')} options={plain(o.scheduleStatuses)} />
             <Select label="Pending request" value={filters.pendingRequestType} onChange={set('pendingRequestType')} options={opts(o.pendingRequestTypes)} />
@@ -214,7 +215,7 @@ export function AdvisorDirectoryPage() {
         )}
       </Card>
 
-      {openRef && <AdvisingDetails studentRef={openRef} onClose={() => setOpenRef(null)} />}
+      {openRef && <AdvisingDetails studentRef={openRef} onClose={() => setOpenRef(null)} onChanged={list.reload} />}
 
       <Card>
         <ErrorText>{list.error}</ErrorText>
@@ -235,12 +236,13 @@ export function AdvisorDirectoryPage() {
 }
 
 /** Req 53: one advising student's advising details and records. */
-function AdvisingDetails({ studentRef, onClose }) {
-  const { data, error, loading } = useApi(`/advisor/students/${studentRef}`);
+function AdvisingDetails({ studentRef, onClose, onChanged }) {
+  const { data, error, loading, reload } = useApi(`/advisor/students/${studentRef}`);
+  const refresh = () => { reload(); onChanged?.(); };
   const s = data?.student;
   return (
     <Card title={s ? `${s.fullName} (${s.studentId})` : 'Student'} actions={<Button variant="ghost" onClick={onClose}>Close</Button>}>
-      {loading && <Loading />}
+      {loading && !data && <Loading />}
       <ErrorText>{error}</ErrorText>
       {data && (
         <>
@@ -250,7 +252,7 @@ function AdvisingDetails({ studentRef, onClose }) {
               ['Major / semester', `${s.major} · semester ${s.currentSemester}`],
               ['Academic standing', s.academicStanding],
               ['Advisor', s.advisor ? `${s.advisor.fullName} (${s.advisor.email})` : '—'],
-              ['Account', <Badge key="a" tone={s.accountStatus === 'ACTIVE' ? 'green' : 'red'}>{s.accountStatus}</Badge>],
+              ['Account', <Badge key="a" tone={s.accountStatus === 'ACTIVE' ? 'green' : 'red'}>{titleCase(s.accountStatus)}</Badge>],
             ]} />
             <Details rows={[
               ['Workflow status', <StatusBadge key="w" status={data.advising.workflowStatus} />],
@@ -262,7 +264,7 @@ function AdvisingDetails({ studentRef, onClose }) {
               data.academicSummary && ['Failed / unattended', `${data.academicSummary.failedCourses} / ${data.academicSummary.unattendedCourses}`],
             ]} />
           </div>
-          <StudentRecordTabs student={{ id: s.id, studentType: 'ADVISING' }} canSeeRecords isAdvisor />
+          <StudentRecordTabs student={{ id: s.id, studentType: 'ADVISING' }} canSeeRecords isAdvisor onChanged={refresh} />
         </>
       )}
     </Card>

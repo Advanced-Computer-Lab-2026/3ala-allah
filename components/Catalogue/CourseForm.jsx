@@ -1,4 +1,5 @@
-// Req 18 (create) and Req 20 (update) form. The course code cannot change when editing.
+// Req 18 (create) and Req 20 (update) form. When editing, the code can change only while the course is not used yet
+// (no offerings, records, requests or courses that need it); the server explains which use blocks it.
 import React, { useState } from 'react';
 import api, { errorMessage, fieldErrors } from './api';
 
@@ -37,7 +38,7 @@ export default function CourseForm({ course, allCourses, onSaved, onCancel }) {
   };
 
   const options = allCourses
-    .filter((c) => c.course_code !== form.course_code)
+    .filter((c) => c.course_code !== form.course_code && c.course_code !== course?.course_code)
     .filter((c) => !prereqSearch || `${c.course_code} ${c.course_name}`.toLowerCase().includes(prereqSearch.toLowerCase()));
   const Err = ({ k }) => (errors[k] ? <span className="cat-field-error">{errors[k]}</span> : null);
 
@@ -47,8 +48,8 @@ export default function CourseForm({ course, allCourses, onSaved, onCancel }) {
       {error && <div className="cat-error">{error}</div>}
       <div className="cat-grid">
         <label className="cat-field">Course code
-          <input className="cat-input" value={form.course_code} onChange={set('course_code')} disabled={editing} placeholder="CSEN 301" />
-          {editing && <span className="cat-muted cat-small">The code cannot be changed</span>}<Err k="course_code" />
+          <input className="cat-input" value={form.course_code} onChange={set('course_code')} placeholder="CSEN 301" />
+          {editing && <span className="cat-muted cat-small">Can be changed only while the course is not used by offerings, records or requests</span>}<Err k="course_code" />
         </label>
         <label className="cat-field cat-span-2">Course name
           <input className="cat-input" value={form.course_name} onChange={set('course_name')} maxLength={100} placeholder="Data Structures and Algorithms" /><Err k="course_name" />
@@ -64,7 +65,7 @@ export default function CourseForm({ course, allCourses, onSaved, onCancel }) {
         <fieldset className="cat-field cat-fieldset">
           <legend>Faculty / major</legend>
           {['CS', 'DMET'].map((m) => (
-            <label key={m} className="cat-check"><input type="checkbox" checked={form.majors.includes(m)} onChange={() => toggleMajor(m)} /> {m === 'CS' ? 'MET (CS)' : 'DMET'}</label>
+            <label key={m} className="cat-check"><input type="checkbox" checked={form.majors.includes(m)} onChange={() => toggleMajor(m)} /> {m}</label>
           ))}
           <Err k="majors" />
         </fieldset>

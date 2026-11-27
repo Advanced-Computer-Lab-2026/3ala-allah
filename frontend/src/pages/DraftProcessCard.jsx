@@ -49,7 +49,10 @@ export function DraftProcessCard({ studentRef, termId, version, status, onChange
       <ErrorText>{st.error}</ErrorText>
       <ErrorText>{msg.err}</ErrorText>
       <Alert tone="success">{msg.ok}</Alert>
-      {d && d.workflow_status !== 'Processed' && (
+      {d && d.can_change === false && (
+        <p className="text-sm text-gray-600">Only the student's assigned Advisor or a Coordinator can process or reopen this schedule.</p>
+      )}
+      {d && d.can_change !== false && d.workflow_status !== 'Processed' && (
         <>
           <p className="mb-3 text-sm text-gray-600">
             Processing finalises the schedule. It is blocked while a slot-change request is pending, an approval or payment
@@ -64,7 +67,7 @@ export function DraftProcessCard({ studentRef, termId, version, status, onChange
           <Button disabled={!d.can_process || Boolean(busy)} onClick={process}>{busy === 'process' ? 'Processing…' : 'Process schedule'}</Button>
         </>
       )}
-      {d && d.workflow_status === 'Processed' && (
+      {d && d.can_change !== false && d.workflow_status === 'Processed' && (
         <>
           <p className="mb-3 text-sm text-gray-600">
             The schedule is final and the student can view and download it. Reopening returns it to a draft and hides it from

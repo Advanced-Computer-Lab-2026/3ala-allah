@@ -18,6 +18,15 @@ test('allowance: standard hours by semester', () => {
   assert.equal(A.calculateAllowance(student({ currentSemester: 8 })).allowed, 24);
   assert.equal(A.calculateAllowance(student({ currentSemester: 10 })).allowed, 24);
 });
+test('probation: the recorded standing decides when there is one, like the rest of the app; else GPA >= 3.70', () => {
+  // A recorded standing wins over the GPA in both directions, so the summary agrees with drafts and extra hours.
+  assert.equal(A.calculateAllowance(student({ gpa: 3.36, academicStanding: 'Probation', currentSemester: 7 })).probation, true);
+  assert.equal(A.calculateAllowance(student({ gpa: 3.36, academicStanding: 'Probation', currentSemester: 7 })).allowed, 21);
+  assert.equal(A.calculateAllowance(student({ gpa: 3.9, academicStanding: 'Good Academic Standing' })).probation, false);
+  assert.deepEqual(A.getAdvisingReasons(student({ gpa: 3.36, academicStanding: 'Probation' })), ['PROBATION']);
+  assert.equal(A.calculateAllowance(student({ gpa: 3.9 })).probation, true); //  no standing recorded: the GPA rule
+});
+
 test('allowance: probation gets 25% less, rounded up, and cannot increase', () => {
   const sem3 = A.calculateAllowance(student({ gpa: 3.7, currentSemester: 3 }));
   assert.equal(sem3.allowed, 26); // 25.5 -> 26
@@ -69,6 +78,14 @@ test('bachelor: missing RPW makes the student ineligible', () => {
   const r = A.bachelorEligibility(student({ transcript: t }), curriculum);
   assert.equal(r.eligible, false);
   assert.deepEqual(r.missingEnglish, ['RPW401']);
+});
+test('bachelor: record codes with a space ("MATH 103") match the space-free curriculum codes', () => {
+  // academic_records store "MATH 103"; buildBachelorCurriculum strips the space. Both must still match.
+  const spaced = passedAll.map((x) => ({ ...x, code: x.code.replace(/^([A-Za-z]+)(\d)/, '$1 $2') }));
+  assert.ok(spaced.some((x) => x.code.includes(' ')));
+  const r = A.bachelorEligibility(student({ transcript: spaced }), curriculum);
+  assert.equal(r.eligible, true);
+  assert.deepEqual(r.missingEnglish, []);
 });
 test('bachelor: three missing courses is ineligible', () => {
   const r = A.bachelorEligibility(student({ transcript: [{ code: 'AS102', status: 'passed' }, { code: 'RPW401', status: 'passed' }] }), curriculum);

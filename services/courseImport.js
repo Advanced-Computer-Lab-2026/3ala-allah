@@ -68,17 +68,17 @@ function validateImport(text, existingCourses) {
   for (const { cells, line } of dataRows) {
     if (cells.length > header.length) fail(line, null, `Row has ${cells.length} values but the header has ${header.length} columns`);
     const raw = Object.fromEntries(COLUMNS.map((c) => [c, cells[index[c]] ?? '']));
+    // A repeated code is reported even when either row also has other errors, so all problems show in one pass.
+    const rawCode = normalizeCode(raw.course_code);
+    const duplicateOf = rawCode ? seen.get(rawCode) : undefined;
+    if (rawCode && duplicateOf === undefined) seen.set(rawCode, line);
+    if (duplicateOf !== undefined) fail(line, 'course_code', `${rawCode} is already on row ${duplicateOf} of this file`);
     const res = validateCourse(raw, { knownCodes });
     if (!res.ok) {
       for (const [column, message] of Object.entries(res.errors)) fail(line, column, message);
       continue;
     }
-    const code = res.value.course_code;
-    if (seen.has(code)) {
-      fail(line, 'course_code', `${code} is already on row ${seen.get(code)} of this file`);
-      continue;
-    }
-    seen.set(code, line);
+    if (duplicateOf !== undefined) continue;
     valid.push({ line, value: res.value });
   }
 

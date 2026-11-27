@@ -24,6 +24,12 @@ export function AdvisingWorkspaceHomePage() {
   const nav = useNavigate();
   const [id, setId] = useState('');
   const go = (e) => { e.preventDefault(); if (id.trim()) nav(`/advising-workspace/${encodeURIComponent(id.trim())}`); };
+  // Advisors read the advising-student directory (Req 50); Coordinators and Administrators the student list (Req 6).
+  const me = useApi('/users/profile');
+  const advisor = me.data?.role === 'ADVISOR';
+  const list = useApi(me.data ? (advisor ? '/advisor/students' : '/students') : null,
+    advisor ? { limit: 100 } : { studentType: 'ADVISING', limit: 100 });
+  const students = list.data?.students ?? [];
   return (
     <Page title="Advising workspace" subtitle="Open an advising student to see the allowance, bachelor project, mandatory and eligible courses.">
       <Card title="Open a student">
@@ -32,6 +38,20 @@ export function AdvisingWorkspaceHomePage() {
           <Button type="submit" disabled={!id.trim()}>Open</Button>
           <Button type="button" variant="secondary" onClick={() => nav('/removal-requests')}>Removal requests</Button>
         </form>
+      </Card>
+      <Card title="Advising students">
+        {list.error && <Alert tone="error">{list.error}</Alert>}
+        {list.loading && !list.data && <p className="text-sm text-gray-500">Loading…</p>}
+        {list.data && (
+          <Table rowKey={(s) => s.id} rows={students} empty="No advising students yet."
+            onRowClick={(s) => nav(`/advising-workspace/${encodeURIComponent(s.studentId)}`)} columns={[
+              { key: 'studentId', label: 'ID', className: 'font-mono whitespace-nowrap' },
+              { key: 'fullName', label: 'Name' },
+              { key: 'major', label: 'Major', render: (s) => `${s.major} · sem ${s.currentSemester}` },
+              { key: 'advisor', label: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? '—' },
+              { key: 'status', label: 'Schedule status', render: (s) => <Badge tone="blue">{s.workflowStatus ?? '—'}</Badge> },
+            ]} />
+        )}
       </Card>
     </Page>
   );
@@ -137,7 +157,8 @@ function Mandatory({ studentId, term, canRequestRemoval }) {
     { key: 'creditHours', label: 'Hours' },
     { key: 'status', label: 'Reason', render: (c) => <Badge tone={c.status === 'failed' ? 'red' : 'amber'}>{c.status}</Badge> },
     { key: 'req', label: 'Removal request', render: (c) => (c.removalRequest ? <Badge tone={STATUS_TONE[c.removalRequest.status]}>{c.removalRequest.status}</Badge> : '—') },
-    canRequestRemoval && { key: 'act', label: '', render: (c) => <Button variant="secondary" disabled={c.removalRequest?.status === 'Pending'} onClick={() => setRemoving(c)}>Request removal</Button> },
+    canRequestRemoval && { key: 'act', label: '', render: (c) => (['Pending', 'Approved'].includes(c.removalRequest?.status) ? null // its status is shown in the column before
+      : <Button variant="secondary" onClick={() => setRemoving(c)}>Request removal</Button>) },
   ].filter(Boolean);
   return (
     <>

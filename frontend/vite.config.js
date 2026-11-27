@@ -8,8 +8,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     resolve: {
-      // The shared pages live in ../components and import react/axios; always use this app's copy.
-      dedupe: ['react', 'react-dom', 'axios'],
+      // The shared pages live in ../components and import react/axios/the router; always use this app's copy.
+      dedupe: ['react', 'react-dom', 'react-router-dom', 'axios'],
     },
     server: {
       fs: { allow: ['..'] }, // serve ../components

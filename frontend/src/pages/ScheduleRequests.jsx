@@ -27,11 +27,14 @@ function useRequestActions(path, refresh) {
   return { ...listing, error: error || listing.error, busy, act };
 }
 
+const groupName = (g) => (g?.major ? `${g.major} semester ${g.semester}, group ${g.study_group}` : `Group ${g?.study_group}`);
+
 function SwapCard({ swap, children }) {
   return (
-    <Card title={`Group ${swap.current_schedule.study_group.study_group} · ${swap.current_schedule.term.name}`}
+    <Card title={`${groupName(swap.current_schedule.study_group)} · ${swap.current_schedule.term.name}`}
       actions={<Badge>{swap.status}</Badge>}>
-      <p className="text-sm">Requested groups: {swap.desired_groups.join(', ')}</p>
+      {swap.completed_by_you && <p className="text-sm text-gray-600">You completed this swap and moved into this group.</p>}
+      <p className="text-sm">Wants to move to: {(swap.desired_group_labels?.length ? swap.desired_group_labels : swap.desired_groups.map((g) => `group ${g}`)).join(' or ')}</p>
       <p className="text-sm text-gray-600">{fmtDateTime(swap.created_at)}</p>
       <details className="my-3">
         <summary className="cursor-pointer text-sm font-medium">Weekly schedule</summary>
@@ -90,7 +93,7 @@ export function SwapRequests({ groups, refresh }) {
   </>;
 }
 
-const slotLabel = slot => `${slot.course_code} · ${slot.type_label} ${slot.group_number} · ${slot.day} ${slot.start_time}–${slot.end_time} · ${slot.room}`;
+const slotLabel = slot => `${slot.course_code} · ${slot.type_label} ${slot.group_number} · ${slot.day.charAt(0)}${slot.day.slice(1).toLowerCase()} ${slot.start_time}–${slot.end_time} · ${slot.room}`;
 
 export function SlotChangeRequests({ schedule, refresh }) {
   const requests = useRequestActions('/schedule/slot-changes', refresh);

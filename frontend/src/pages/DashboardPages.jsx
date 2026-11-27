@@ -11,17 +11,25 @@ const TABS = [
   { id: 'requestType', label: 'By request type' },
   { id: 'advisor', label: 'By Advisor' },
 ];
-const REQUEST_TONE = { SLOT_CHANGE: 'amber', EXTRA_HOURS: 'purple', MANDATORY_COURSE_REMOVAL: 'red', GRADUATION_PLAN: 'blue', EXIT_EXAM: 'blue', SWAP: 'gray' };
+const REQUEST_TONE = { SLOT_CHANGE: 'amber', EXTRA_HOURS: 'purple', MANDATORY_COURSE_REMOVAL: 'red', GRADUATION_PLAN: 'blue', EXIT_EXAM: 'blue', FINANCIAL_REVERSAL: 'red', SWAP: 'gray' };
 
-// Where the Coordinator handles each request type. A type that is missing has no Coordinator screen:
-// group swaps are completed by another student, and extra-hours and mandatory-course removal decisions
-// are not part of this app yet.
+// Where the Coordinator handles each request type. Group swaps have no Coordinator screen (another student completes
+// them). Mandatory-course removal requests open the removal list: the dashboard only knows the student's flag, not the
+// request id.
 const ACTION_PAGE = {
   SLOT_CHANGE: { path: '/slot-changes', verb: 'Review' },
+  EXTRA_HOURS: { path: '/extra-hours', verb: 'Review' },
   GRADUATION_PLAN: { path: '/graduation-plans', verb: 'Review' },
   EXIT_EXAM: { path: '/exit-exams', verb: 'Review' },
+  FINANCIAL_REVERSAL: { path: '/financial-records', verb: 'Review' },
+  MANDATORY_COURSE_REMOVAL: { path: '/removal-requests', verb: 'Review', noId: true },
 };
-const actionLink = (r) => (ACTION_PAGE[r.type] && r.id ? `${ACTION_PAGE[r.type].path}?open=${encodeURIComponent(r.id)}` : null);
+const actionLink = (r) => {
+  const page = ACTION_PAGE[r.type];
+  if (!page) return null;
+  if (page.noId) return page.path;
+  return r.id ? `${page.path}?open=${encodeURIComponent(r.id)}` : null;
+};
 
 const Tile = ({ value, label, hint }) => (
   <div className="rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-elev-1">

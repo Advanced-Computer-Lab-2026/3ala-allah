@@ -2,7 +2,7 @@
 // Step 1 "Check file" validates every row (nothing is saved) and shows row-level errors.
 // Step 2 "Import" is only possible when the whole file is valid: all rows are saved, or none.
 import React, { useState } from 'react';
-import api, { errorMessage } from './api';
+import api, { errorMessage, SEASON_LABEL, TYPE_LABEL } from './api';
 
 const COLUMNS = 'course_code, course_name, credit_hours, course_type, faculty/major, recommended_semester, offering_season, prerequisites';
 const EXAMPLE = `${COLUMNS.replace(/, /g, ',')}\nCSEN 1067,Deep Learning,4,elective,CS;DMET,9,both,CSEN 1061\nCSEN 301,Data Structures and Algorithms,6,core,both,3,winter,CSEN 102;CSEN 202`;
@@ -60,8 +60,8 @@ export default function CsvImport({ onDone, onCancel }) {
               <tbody>{check.rows.map((r) => (
                 <tr key={r.row}>
                   <td>{r.row}</td><td><span className={`cat-pill cat-pill-${r.action === 'create' ? 'green' : 'blue'}`}>{r.action === 'create' ? 'New' : 'Update'}</span></td>
-                  <td className="cat-mono">{r.course_code}</td><td>{r.course_name}</td><td>{r.credit_hours}</td><td>{r.course_type}</td>
-                  <td>{r.majors.join(', ')}</td><td>{r.recommended_semester}</td><td>{r.offering_season}</td><td>{r.prerequisites.join(', ') || '—'}</td>
+                  <td className="cat-mono">{r.course_code}</td><td>{r.course_name}</td><td>{r.credit_hours}</td><td>{TYPE_LABEL[r.course_type] ?? r.course_type}</td>
+                  <td>{r.majors.join(', ')}</td><td>{r.recommended_semester}</td><td>{SEASON_LABEL[r.offering_season] ?? r.offering_season}</td><td>{r.prerequisites.join(', ') || '—'}</td>
                 </tr>))}
               </tbody>
             </table></div>

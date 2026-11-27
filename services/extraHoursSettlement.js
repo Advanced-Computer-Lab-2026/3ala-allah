@@ -27,6 +27,9 @@ const finance = require('./extraHoursFinance');
 const rules = require('./extraHoursRules');
 const core = require('./extraHours');
 
+// Workflow actions that mean the completed schedule was already with the student (Ready for Student Review or later).
+const REVIEWED_ACTIONS = new Set(['SENT_FOR_STUDENT_REVIEW', 'CHANGE_REQUESTED', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED', 'PAYMENT_DEFERRED', 'PAYMENT_CHOSEN']);
+
 const { egp } = rules;
 const { SETTLEABLE } = rules;
 const { SETTLEMENT_OPTIONS, PAYMENT_METHODS } = ExtraHoursRequest;
@@ -134,7 +137,13 @@ async function activate(request, { status, option, method = null, by, installmen
   if (!updated) throw new HttpError(409, 'This request has already been settled.');
 
   await core.safely('schedule update', () => addToSchedule(updated));
-  await core.moveWorkflow(updated.student_id, status === 'PAID' ? 'PAYMENT_CHOSEN' : 'PAYMENT_DEFERRED', by, `${updated.request_number}: ${rules.STATUS_LABEL[status]}`);
+  // The schedule moves on to Ready to Process / Deferred only if it had already reached the student before the extra
+  // hours were requested. Otherwise (still a draft, reopened or processed) it goes back to where it was: paying for
+  // extra hours must not skip the review step or turn a draft into a processable schedule.
+  const settledAction = status === 'PAID' ? 'PAYMENT_CHOSEN' : 'PAYMENT_DEFERRED';
+  const workflowNote = `${updated.request_number}: ${rules.STATUS_LABEL[status]}`;
+  if (!updated.workflow_restore || REVIEWED_ACTIONS.has(updated.workflow_restore)) await core.moveWorkflow(updated.student_id, settledAction, by, workflowNote);
+  else await core.moveWorkflow(updated.student_id, updated.workflow_restore, by, workflowNote, { restore: true });
   await core.clearPending(updated.student_id);
   const label = updated.request_number ?? 'your extra-hours request';
   await core.notify(updated.student_id, status === 'PAID'

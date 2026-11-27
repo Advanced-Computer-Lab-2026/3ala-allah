@@ -39,7 +39,7 @@ export default function CourseCataloguePage() {
       <div className="cat-header">
         <div>
           <h2>Course Catalogue</h2>
-          <p className="cat-muted">All MET (CS) and DMET courses, including electives. Select a course to see its details.</p>
+          <p className="cat-muted">All CS and DMET courses of the MET faculty, including electives. Select a course to see its details.</p>
         </div>
         <div className="cat-actions">
           <button className="cat-btn cat-btn-ghost" onClick={() => { setMessage(''); setPanel({ kind: 'import' }); }}>Import CSV</button>
@@ -62,7 +62,7 @@ export default function CourseCataloguePage() {
       <div className="cat-card cat-filters">
         <input className="cat-input cat-grow" placeholder="Search by code or name" value={filters.search} onChange={set('search')} aria-label="Search courses" />
         <select className="cat-input" value={filters.major} onChange={set('major')} aria-label="Major">
-          <option value="">All majors</option><option value="CS">MET (CS)</option><option value="DMET">DMET</option>
+          <option value="">All majors</option><option value="CS">CS</option><option value="DMET">DMET</option>
         </select>
         <select className="cat-input" value={filters.type} onChange={set('type')} aria-label="Type">
           <option value="">All types</option><option value="CORE">Core</option><option value="ELECTIVE">Elective</option><option value="HUMA">Humanities</option>

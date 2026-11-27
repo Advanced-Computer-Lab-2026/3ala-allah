@@ -4,6 +4,7 @@
 //
 // Coordinator page. Administrators and Advisors may open it read-only.
 import React, { useEffect, useMemo, useState } from 'react';
+import useScrollIntoView from './useScrollIntoView';
 import api, { errorMessage, courseStyle } from './api';
 import TemplateForm from './TemplateForm';
 import GroupStudents from './GroupStudents';
@@ -23,6 +24,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const detailsRef = useScrollIntoView([selected?._id]); // the details open below the whole list
 
   const term = useMemo(() => options?.terms.find((t) => t._id === termId) ?? null, [options, termId]);
 
@@ -96,7 +98,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
           </p>
         </div>
         {isCoordinator && !editing && (
-          <button className="off-btn" onClick={() => { setEditing('new'); setSelected(null); }}>+ New standard schedule</button>
+          <button className="off-btn" onClick={() => { setMessage(''); setError(''); setEditing('new'); setSelected(null); }}>+ New standard schedule</button>
         )}
       </div>
 
@@ -160,6 +162,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
                 <td>{template.students}</td>
                 <td>
                   <Pill tone={template.is_published ? 'green' : 'grey'}>{template.is_published ? 'Published' : 'Draft'}</Pill>
+                  {template.complete === false && <> <Pill tone="amber">Incomplete</Pill></>}
                   {template.warnings?.length > 0 && <Pill tone="red">Needs attention</Pill>}
                 </td>
                 {isCoordinator && (
@@ -180,7 +183,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
       </div>
 
       {selected && (
-        <div className="off-card">
+        <div ref={detailsRef} className="off-card">
           <div className="off-header">
             <div>
               <h3 className="off-title">{selected.label}</h3>
@@ -189,7 +192,7 @@ export default function StandardSchedulesPage({ role = 'COORDINATOR' }) {
               </p>
             </div>
             <div className="off-actions">
-              {isCoordinator && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setEditing(selected)}>Edit</button>}
+              {isCoordinator && <button className="off-btn off-btn-ghost off-btn-small" onClick={() => { setMessage(''); setError(''); setEditing(selected); }}>Edit</button>}
               {isCoordinator && <button className="off-btn off-btn-danger off-btn-small" disabled={busy} onClick={() => remove(selected)}>Delete</button>}
               <button className="off-btn off-btn-ghost off-btn-small" onClick={() => setSelected(null)}>Close</button>
             </div>

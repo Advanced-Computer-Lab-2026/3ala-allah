@@ -85,6 +85,17 @@ test('Req 79: a complete schedule has no issues; an empty one has one', () => {
   assert.deepStrictEqual(r.validationIssues({ credits: r.creditSummary({ selected: 0, allowed: 30 }) }).map((i) => i.code), ['EMPTY_SCHEDULE']);
 });
 
+test('Req 61/79: a mandatory course with no offering this term is a warning, not a silent "Valid"', () => {
+  const a = offering('A 1', [group('a-l', 'LECTURE', 'SATURDAY', '08:15', '09:45')]);
+  const issues = r.validationIssues({ entries: [{ offering_id: a._id, course_code: 'A 1', slot_ids: ['a-l'] }],
+    offeringsById: new Map([[a._id, a]]), credits: r.creditSummary({ selected: 4, allowed: 30 }),
+    unofferedMandatory: ['ELCT 201'], termName: 'Winter 2026/2027' });
+  assert.deepStrictEqual(issues.map((i) => [i.code, i.blocking, i.course_code]), [['MANDATORY_NOT_OFFERED', false, 'ELCT 201']]);
+  assert.match(issues[0].message, /ELCT 201 is a mandatory course but has no published offering in Winter 2026\/2027/);
+  assert.strictEqual(issues[0].label, 'Mandatory course not offered');
+  assert.strictEqual(r.readyBlocker('Draft', issues), null); // the schedule can still go to the student
+});
+
 test('Req 80: Ready for Student Review needs a draft with no blocking issue', () => {
   assert.strictEqual(r.readyBlocker('Draft', []), null);
   assert.strictEqual(r.readyBlocker('Reopened', [{ blocking: false }]), null);

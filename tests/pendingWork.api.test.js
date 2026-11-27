@@ -161,13 +161,14 @@ test('Req 122: grouped by student type, with every workflow state of each type',
 test('Req 122: grouped by request type', async () => {
   const body = await load();
   const groups = Object.fromEntries(body.groups.requestType.map((g) => [g.key, g]));
-  assert.deepStrictEqual(body.groups.requestType.map((g) => g.key), ['SLOT_CHANGE', 'EXTRA_HOURS', 'MANDATORY_COURSE_REMOVAL', 'GRADUATION_PLAN', 'EXIT_EXAM', 'SWAP']);
+  assert.deepStrictEqual(body.groups.requestType.map((g) => g.key), ['SLOT_CHANGE', 'EXTRA_HOURS', 'MANDATORY_COURSE_REMOVAL', 'GRADUATION_PLAN', 'EXIT_EXAM', 'FINANCIAL_REVERSAL', 'SWAP']);
   assert.deepStrictEqual([groups.SLOT_CHANGE.count, names(body, groups.SLOT_CHANGE.studentIds)], [2, ['Ali Tarek']], 'two requests, one student');
   assert.deepStrictEqual([groups.EXTRA_HOURS.count, names(body, groups.EXTRA_HOURS.studentIds)], [2, ['Malak Sherif', 'Farida Wael']]);
   assert.deepStrictEqual(names(body, groups.MANDATORY_COURSE_REMOVAL.studentIds), ['Malak Sherif']);
   assert.deepStrictEqual(names(body, groups.GRADUATION_PLAN.studentIds), ['Jana Hesham']);
   assert.deepStrictEqual(names(body, groups.EXIT_EXAM.studentIds), ['Jana Hesham']);
   assert.deepStrictEqual([groups.SWAP.count, groups.SWAP.completed, names(body, groups.SWAP.studentIds)], [1, 1, ['Adham Fouad']]);
+  assert.equal(groups.FINANCIAL_REVERSAL.count, 0); // Person 9: Advisor cancellation requests (none in this fixture)
   assert.strictEqual(groups.SLOT_CHANGE.waitingOn, 'Advisor or Coordinator');
 });
 

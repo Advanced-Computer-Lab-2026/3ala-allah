@@ -157,6 +157,32 @@ function publishBlocker(template) {
 }
 
 /**
+ * Req 28-30: a standard schedule should be a complete week for its cohort: every published offering of the term meant
+ * for this major and semester, each with one group of every class type that offering has (lecture, tutorial, lab).
+ * Otherwise students assigned to it get only part of their courses. Shown as a warning on the template (not a block).
+ * @param offeringsById  Map<offering_id, offering> of the template's term
+ * @returns {string|null} what is missing, or null when it is complete
+ */
+function completenessBlocker(template, offeringsById) {
+  const forCohort = [...offeringsById.values()].filter((o) => o.is_published
+    && (o.eligible_groups || []).some((g) => g.major === template.major && Number(g.semester) === Number(template.semester)));
+  const entries = new Map((template.entries || []).map((e) => [e.offering_id, e]));
+  const missing = forCohort.filter((o) => !entries.has(o._id)).map((o) => o.course_code).sort();
+  if (missing.length) {
+    return `Incomplete: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} offered to ${template.major} semester `
+      + `${template.semester} but not in this standard schedule`;
+  }
+  for (const offering of forCohort) {
+    const chosen = new Set(entries.get(offering._id).slot_ids || []);
+    const types = [...new Set((offering.groups || []).map((g) => g.type))];
+    const picked = new Set((offering.groups || []).filter((g) => chosen.has(g._id)).map((g) => g.type));
+    const lacking = types.filter((t) => !picked.has(t));
+    if (lacking.length) return `Incomplete: ${offering.course_code} has no ${lacking.map((t) => t.toLowerCase()).join(' or ')} group chosen`;
+  }
+  return null;
+}
+
+/**
  * Req 30: can one more student be seated in this template?
  * @returns {string|null} the reason not to, or null when there is room everywhere.
  */
@@ -166,5 +192,5 @@ function seatBlocker(slots = []) {
 }
 
 module.exports = {
-  resolveEntries, timetableClashes, weeklyCalendar, validateTemplate, publishBlocker, seatBlocker,
+  resolveEntries, timetableClashes, weeklyCalendar, validateTemplate, publishBlocker, completenessBlocker, seatBlocker,
 };

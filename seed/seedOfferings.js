@@ -21,6 +21,12 @@ const StudentProfile = require('../models/StudentProfile');
 const User = require('../models/User');
 const { GUC_SLOTS, DAYS } = require('../services/offeringRules');
 const { recordWorkflowAction } = require('../services/workflowStatus');
+const AcademicRecord = require('../models/AcademicRecord');
+const WorkflowAction = require('../models/WorkflowAction');
+const ScheduleActivity = require('../models/ScheduleActivity');
+const { componentHours } = require('../data/curriculum');
+const { standardAllowance, PROBATION_REDUCTION } = require('../services/advisingConstants');
+const { latestAttempts } = require('../services/gpa');
 
 // The cohorts the evaluation database needs: the majors and semesters the seeded
 // normal students (1, 3, 5) and advising students (also 7 and 9) are in.
@@ -38,10 +44,14 @@ const TUTORIAL_ROOMS = ['C6.01', 'C6.02', 'C6.03', 'C6.04', 'C6.05', 'C6.06', 'C
 const LAB_ROOMS = ['C3.L1', 'C3.L2', 'C3.L3', 'C3.L4', 'C5.L1', 'C5.L2'];
 const ROOMS = { LECTURE: LECTURE_HALLS, TUTORIAL: TUTORIAL_ROOMS, LAB: LAB_ROOMS };
 
+// One distinct instructor per offering (there are fewer than 45 offerings), so no name needs a "2" suffix.
 const FIRST_NAMES = ['Amr Hassan', 'Salma Fathy', 'Karim Nabil', 'Mona Adel', 'Youssef Samir',
   'Hoda Sabry', 'Tamer Fouad', 'Nevine Rashad', 'Sherif Zaki', 'Dalia Mansour', 'Hany Guirguis',
   'Injy Hafez', 'Ramy Soliman', 'Yara Kamel', 'Ayman Nassar', 'Heba Shawky', 'Walid Serag',
-  'Nadia Fahmy', 'Tarek Bahgat', 'Rasha Lotfy', 'Mahmoud Eid', 'Soha Gaber', 'Fady Riad', 'Laila Zaher'];
+  'Nadia Fahmy', 'Tarek Bahgat', 'Rasha Lotfy', 'Mahmoud Eid', 'Soha Gaber', 'Fady Riad', 'Laila Zaher',
+  'Omar Elkady', 'Dina Saleh', 'Hesham Badr', 'Rania Wagdy', 'Sameh Ibrahim', 'Nermeen Fawzy', 'Khaled Osman',
+  'Ghada Hamdy', 'Mostafa Sorour', 'Iman Kamal', 'Bassem Nour', 'Lobna Atef', 'Wael Mounir', 'Shereen Habib',
+  'Ashraf Galal', 'Marwa Zidan', 'Adel Fikry', 'Noha Sultan', 'Ihab Rizk', 'Sara Mokhtar', 'Medhat Lasheen'];
 
 // Every teaching cell of the week: Saturday slot 1 ... Thursday slot 5.
 const CELLS = DAYS.flatMap((day) => GUC_SLOTS.map((s) => ({ day, ...s })));
@@ -62,12 +72,13 @@ function schedule(courses) {
     const cohortKeys = course.cohorts.map(([major, semester]) => `${major}#${semester}`);
     const groups = [];
 
-    // A lecture for everyone, two tutorial groups, and a lab group per study group when the
-    // course carries enough hours for one.
+    // Only the components the curriculum sheet gives the course: a lecture for everyone, a tutorial per study group
+    // and a lab per study group, each only when the course has those hours (CHEMp 102 is a lab, MATH 103 has none).
+    const [lectureHours, tutorialHours, labHours] = componentHours(course.course_code);
     const components = [
-      { type: 'LECTURE', numbers: ['1'], capacity: 120 },
-      { type: 'TUTORIAL', numbers: STUDY_GROUPS, capacity: 30 },
-      ...(course.credit_hours >= 6 ? [{ type: 'LAB', numbers: STUDY_GROUPS.map((g) => `P${g}`), capacity: 25 }] : []),
+      ...(lectureHours ? [{ type: 'LECTURE', numbers: ['1'], capacity: 120 }] : []),
+      ...(tutorialHours ? [{ type: 'TUTORIAL', numbers: STUDY_GROUPS, capacity: 30 }] : []),
+      ...(labHours ? [{ type: 'LAB', numbers: STUDY_GROUPS.map((g) => `P${g}`), capacity: 25 }] : []),
     ];
 
     // Start each course at a different point in the week so the timetable spreads out
@@ -99,7 +110,7 @@ function schedule(courses) {
 
     return {
       ...course,
-      instructors: [`Dr. ${FIRST_NAMES[index % FIRST_NAMES.length]}${index >= FIRST_NAMES.length ? ` ${Math.floor(index / FIRST_NAMES.length) + 1}` : ''}`],
+      instructors: [`Dr. ${FIRST_NAMES[index % FIRST_NAMES.length]}`],
       groups,
     };
   });
@@ -160,9 +171,13 @@ async function run() {
       instructors: [`Dr. ${FIRST_NAMES[(planned.length + i) % FIRST_NAMES.length]}`],
       eligible_groups: [{ major: 'CS', semester: 9 }, { major: 'DMET', semester: 9 }],
       is_published: false,
+      // Electives are 2 lecture + 2 tutorial hours: one lecture and one tutorial group.
       groups: [{
         type: 'LECTURE', group_number: '1', day: DAYS[i % DAYS.length],
         start_time: '15:15', end_time: '16:45', room: `H${9 + i}`, max_capacity: 60, assigned_count: 0,
+      }, {
+        type: 'TUTORIAL', group_number: '1', day: DAYS[(i + 1) % DAYS.length],
+        start_time: '15:15', end_time: '16:45', room: `C8.0${1 + i}`, max_capacity: 30, assigned_count: 0,
       }],
     }));
   }
@@ -216,17 +231,41 @@ async function run() {
   }
   // Req 31-33, 49: an Advising Student who has at least a draft gets a schedule built from their cohort's
   // courses (group 1 slots). Students of a semester with no offerings this term are left without one.
+  // The schedule only holds courses the student may take: every prerequisite passed (a failed prerequisite blocks
+  // the course), and no more credit hours than the allowance (probation: 25% less, rounded up; Req 59). Courses left
+  // out are no longer "in progress" in the student's academic record either.
   const advising = await StudentProfile.find({ student_type: 'ADVISING', workflow_status: { $nin: [null, 'Not Started'] } }).lean();
+  const courseByCode = new Map(catalogue.map((c) => [c.course_code, c]));
   let advisingSeeded = 0;
   const advisingSkipped = [];
+  const trimmed = [];
   for (const profile of advising) {
     const template = templates.find((t) => t.major === profile.major && Number(t.semester) === Number(profile.current_semester) && t.study_group === '1');
     if (!template) { advisingSkipped.push(`${profile.guc_student_id} (${profile.major} semester ${profile.current_semester})`); continue; }
+    const records = await AcademicRecord.find({ student_id: profile._id }).lean();
+    const passed = new Set(latestAttempts(records).filter((r) => r.status === 'COMPLETED').map((r) => r.course_code));
+    const standard = standardAllowance(Number(profile.current_semester));
+    const allowed = standard === null ? Infinity
+      : profile.academic_standing === 'Probation' ? Math.ceil(standard * (1 - PROBATION_REDUCTION)) : standard;
+    let hours = 0;
+    const kept = [];
+    for (const entry of template.entries) {
+      const course = courseByCode.get(entry.course_code);
+      if ((course?.prerequisites ?? []).some((p) => !passed.has(p))) continue;
+      if (hours + (course?.credit_hours ?? 0) > allowed) continue;
+      hours += course?.credit_hours ?? 0;
+      kept.push(entry);
+    }
+    const dropped = template.entries.filter((e) => !kept.includes(e)).map((e) => e.course_code);
+    if (dropped.length) {
+      trimmed.push(`${profile.guc_student_id} (-${dropped.join(', -')})`);
+      await AcademicRecord.deleteMany({ student_id: profile._id, status: 'IN_PROGRESS', course_code: { $in: dropped } });
+    }
     await AdvisingSchedule.create({
       student_id: profile._id, term_id: term._id, created_by: profile.assigned_advisor_id ?? null,
-      entries: template.entries.map(({ offering_id, course_code, course_name, slot_ids }) => ({ offering_id, course_code, course_name, slot_ids })),
+      entries: kept.map(({ offering_id, course_code, course_name, slot_ids }) => ({ offering_id, course_code, course_name, slot_ids })),
     });
-    for (const entry of template.entries) {
+    for (const entry of kept) {
       const offering = offerings.find((o) => o._id === entry.offering_id);
       const ids = new Set(entry.slot_ids);
       offering.groups.forEach((g) => { if (ids.has(g._id)) g.assigned_count += 1; });
@@ -237,6 +276,29 @@ async function run() {
     await CourseOffering.updateOne({ _id: offering._id }, { $set: { groups: offering.groups } });
   }
 
+  // Req 123: the schedule activity history of the seeded students whose schedule was processed or reopened, with the
+  // same dates and staff as their workflow actions (seedStudents.js), so the history matches their status.
+  await ScheduleActivity.deleteMany({ term_id: term._id });
+  let activities = 0;
+  for (const profile of advising) {
+    const schedule = await AdvisingSchedule.findOne({ student_id: profile._id, term_id: term._id }).lean();
+    if (!schedule) continue;
+    const actions = await WorkflowAction.find({ student_id: profile._id, action_type: { $in: ['SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED'] } })
+      .sort({ created_at: 1 }).lean();
+    for (const [i, action] of actions.entries()) {
+      const staff = await User.findById(action.performed_by).lean();
+      if (!staff) continue;
+      await ScheduleActivity.collection.insertOne({
+        _id: require('node:crypto').randomUUID(), student_id: profile._id, student_number: profile.guc_student_id,
+        term_id: term._id, schedule_id: schedule._id, schedule_version: i + 1, action_type: action.action_type,
+        staff_id: staff._id, staff_name: staff.full_name, staff_email: staff.guc_email, staff_role: staff.role,
+        reason: action.action_type === 'SCHEDULE_REOPENED' ? (action.note || 'Reopened to revise the schedule.') : '',
+        created_at: action.created_at,
+      });
+      activities += 1;
+    }
+  }
+
   const slots = offerings.reduce((n, o) => n + o.groups.length, 0);
   console.log(
     `Seeded ${offerings.length} published course offerings (${slots} lecture/tutorial/lab slots) ` +
@@ -244,7 +306,8 @@ async function run() {
     `and ${templates.length} published standard schedules in ${term.name}.\n` +
     `Assigned ${assigned} normal student(s) to group 1 of their cohort.` +
     (unplaced.length ? `\nNo standard schedule for: ${unplaced.join(', ')}` : '') +
-    `\nCreated ${advisingSeeded} advising schedule(s).` +
+    `\nCreated ${advisingSeeded} advising schedule(s) and ${activities} schedule-activity entr${activities === 1 ? 'y' : 'ies'}.` +
+    (trimmed.length ? ` Left out for unmet prerequisites or the hour allowance: ${trimmed.join('; ')}.` : '') +
     (advisingSkipped.length ? ` No offerings this term for: ${advisingSkipped.join(', ')}` : '')
   );
   await mongoose.disconnect();

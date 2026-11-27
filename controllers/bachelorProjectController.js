@@ -14,8 +14,10 @@ exports.get = async (req, res) => {
   const catalogue = await data.getCatalogue(student);
   const eligibility = bachelorEligibility(student, data.buildBachelorCurriculum(student, catalogue));
   const placement = await Placement.findOne({ studentId: student.studentId }).lean();
-  // Courses an advisor may choose from: core + humanities
-  const options = catalogue.filter((c) => ['core', 'huma', 'humanities'].includes(String(c.type).toLowerCase()));
+  // Courses an advisor may choose from: core + humanities the student has not passed yet
+  const passed = new Set((student.transcript || []).filter((t) => t.status === 'passed').map((t) => normCode(t.code)));
+  const options = catalogue.filter((c) => ['core', 'huma', 'humanities'].includes(String(c.type).toLowerCase())
+    && !passed.has(normCode(c.code)));
   res.json({ eligibility, placement, options });
 };
 

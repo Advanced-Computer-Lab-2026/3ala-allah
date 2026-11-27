@@ -8,12 +8,21 @@ const mongoose = require('mongoose');
 const StudentProfile = require('../models/StudentProfile');
 const AcademicRecord = require('../models/AcademicRecord');
 const Course = require('../models/Course');
+const { getAdvisingReasons } = require('../services/advisingAllowance');
+const { latestAttempts, computeGpa } = require('../services/gpa');
 
+// GUC scale, lower is better; probation is a GPA of 3.70 or above (Req 59). "weak" is for Probation students, so their
+// grades (D = 4.0, D+ = 3.7) keep the GPA the app calculates at 3.70 or more and the two always agree.
 const GRADES = {
   strong: ['A', 'A-', 'B+', 'A', 'B'],
   average: ['B', 'B-', 'C+', 'B+', 'C'],
-  weak: ['C', 'C-', 'D+', 'D', 'C+'],
+  weak: ['D', 'D+', 'D', 'D', 'D+'],
 };
+// Ali Tarek fails three courses in one season, so one student really has the "more than two failed courses in a
+// season" advising reason. None of them is a prerequisite of his semester-3 courses.
+const FAIL_IN_ONE_SEASON = { '53-1004': ['ELCT 201', 'ENGD 301', 'SM 101'] };
+// Req 59 reason codes -> the codes stored on the profile (the Req 52 filter).
+const REASON_CODE = { PROBATION: 'PROBATION', FAILED_MORE_THAN_TWO: 'FAILED_COURSES', UNATTENDED: 'UNATTENDED_COURSES', UNDECLARED_MAJOR: 'UNDECLARED_MAJOR', TRANSFER: 'TRANSFER' };
 const pick = (list, i) => list[i % list.length]; // deterministic, so re-seeding gives identical transcripts
 
 // The current term is Winter 2026-2027 = the student's current semester. Going back one semester alternates Spring / Winter.
@@ -43,6 +52,8 @@ async function run() {
     const semester = st.current_semester || 1;
     const rows = [];
     let n = 0;
+    const forcedFails = new Set(FAIL_IN_ONE_SEASON[st.guc_student_id] ?? []);
+    const notPassed = new Set(); // failed or unattended (latest attempt), or never taken because a prerequisite was missing
 
     courses
       .map((c) => ({ c, sem: (c.curriculum || []).find((x) => x.major === st.major)?.semester ?? null }))
@@ -52,28 +63,34 @@ async function run() {
         n += 1;
         const { academic_year, season } = termFor(sem, semester);
         const row = { student_id: st._id, course_code: c.course_code, semester_taken: season, academic_year, sitting: 'REGULAR' };
+        // A course whose prerequisite was never passed cannot have been taken: it stays a remaining course.
+        if ((c.prerequisites || []).some((p) => notPassed.has(p))) { notPassed.add(c.course_code); return; }
         if (sem === semester) { rows.push({ ...row, grade: null, status: 'IN_PROGRESS' }); return; }
-        if (kind !== 'strong' && n % 11 === 0) { // failed; every other one is retaken in the first makeup
+        if (forcedFails.has(c.course_code)) { rows.push({ ...row, grade: 'F', status: 'FAILED' }); notPassed.add(c.course_code); return; }
+        if (kind !== 'strong' && !forcedFails.size && n % 11 === 0) { // failed; every other one is retaken in the first makeup
           rows.push({ ...row, grade: 'F', status: 'FAILED' });
-          if (n % 22 === 0) rows.push({ ...row, grade: 'C-', status: 'COMPLETED', sitting: 'FIRST_MAKEUP' });
+          if (n % 22 === 0) rows.push({ ...row, grade: kind === 'weak' ? 'D' : 'C-', status: 'COMPLETED', sitting: 'FIRST_MAKEUP' });
+          else notPassed.add(c.course_code);
           return;
         }
-        if (wantsUnattended && n % 13 === 0) { rows.push({ ...row, grade: null, status: 'UNATTENDED' }); return; }
+        if (wantsUnattended && n % 13 === 0) { rows.push({ ...row, grade: null, status: 'UNATTENDED' }); notPassed.add(c.course_code); return; }
         rows.push({ ...row, grade: pick(GRADES[kind], n + s), status: 'COMPLETED' });
       });
 
     if (rows.length) await AcademicRecord.insertMany(rows);
     total += rows.length;
 
-    // Req 59-style reasons, derived from the history just written (the latest attempt of a course decides).
-    const latest = new Map();
-    rows.filter((r) => r.status !== 'IN_PROGRESS').forEach((r) => latest.set(r.course_code, r));
-    const states = [...latest.values()].map((r) => r.status);
-    const reasons = new Set(st.advising_reasons || []);
-    if (st.academic_standing === 'Probation') reasons.add('PROBATION');
-    if (states.includes('FAILED')) reasons.add('FAILED_COURSES');
-    if (states.includes('UNATTENDED')) reasons.add('UNATTENDED_COURSES');
-    await StudentProfile.updateOne({ _id: st._id }, { $set: { advising_reasons: [...reasons] } });
+    // The advising reasons, with exactly the Req 59 rules the advising summary uses (services/advisingAllowance.js), so
+    // the directory filter (Req 52) and the summary always agree. A student with none of them is a transfer student:
+    // every Advising Student is one for a reason.
+    const latest = latestAttempts(rows.filter((r) => r.status !== 'IN_PROGRESS'));
+    const { gpa } = computeGpa(latest, new Map(courses.map((c) => [c.course_code, c])));
+    const transcript = latest.map((r) => ({
+      code: r.course_code, season: r.semester_taken,
+      status: r.status === 'FAILED' ? 'failed' : r.status === 'UNATTENDED' ? 'unattended' : 'passed',
+    }));
+    const reasons = getAdvisingReasons({ gpa, academicStanding: st.academic_standing, major: st.major, transcript }).map((r) => REASON_CODE[r]);
+    await StudentProfile.updateOne({ _id: st._id }, { $set: { advising_reasons: reasons.length ? reasons : ['TRANSFER'] } });
   }
 
   console.log(`Seeded ${total} academic records for ${students.length} advising students.`);

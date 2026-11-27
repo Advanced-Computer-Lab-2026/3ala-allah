@@ -10,6 +10,8 @@ const Row = ({ label, value }) => (
   </div>
 );
 
+const ROLE_LABEL = { ADMIN: 'Administrator', COORDINATOR: 'Coordinator', ADVISOR: 'Advisor', STUDENT: 'Student' };
+
 export default function Profile() {
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
@@ -32,7 +34,7 @@ export default function Profile() {
       <div className="acc-card">
         <Row label="Full name" value={profile.full_name} />
         <Row label="GUC email" value={profile.guc_email} />
-        <Row label="Role" value={profile.role} />
+        <Row label="Role" value={ROLE_LABEL[profile.role] ?? profile.role} />
         {profile.role === 'STUDENT' && s && (
           <>
             <Row label="Student ID" value={s.guc_student_id} />

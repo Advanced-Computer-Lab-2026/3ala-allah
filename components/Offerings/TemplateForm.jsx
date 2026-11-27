@@ -6,6 +6,7 @@
 // refuses a pick that puts the group in two places at once.
 import React, { useMemo, useState } from 'react';
 import api, { errorMessage, fieldErrors, DAY_LABEL, TYPE_LABEL, TYPE_TONE, timeText, capacityTone } from './api';
+import useScrollIntoView from './useScrollIntoView';
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -21,6 +22,7 @@ export default function TemplateForm({ term, options, template, onSaved, onCance
   });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
+  const formRef = useScrollIntoView([template?._id ?? 'new', error]); // the form opens at the top of the page
   const [saving, setSaving] = useState(false);
 
   // Only the courses this major and semester may take (Req 22: eligible major/semester groups).
@@ -59,7 +61,7 @@ export default function TemplateForm({ term, options, template, onSaved, onCance
   };
 
   return (
-    <form className="off-card" onSubmit={save} noValidate>
+    <form ref={formRef} className="off-card" onSubmit={save} noValidate>
       <h3>{editing ? `Edit ${template.label}` : 'New standard schedule'} — {term.name}</h3>
       {error && <div className="off-error">{error}</div>}
       {errors.entries && <div className="off-error">{errors.entries}</div>}

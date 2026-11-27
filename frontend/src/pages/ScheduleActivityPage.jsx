@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import api from '../api/api';
-import { Page, Card, Button, Table, Pager, ErrorText, Loading, inputClass, useApi } from '../ui';
+import { Page, Card, Button, Table, Pager, ErrorText, Loading, inputClass, titleCase, useApi } from '../ui';
 // Req 123-126 (P6). With `studentId` it is one student's history, shown as the "Schedule activity" tab of the student's
 // details (no page title of its own); without it, the global history page.
 export default function ScheduleActivityPage({ studentId }) {
@@ -35,8 +35,8 @@ export default function ScheduleActivityPage({ studentId }) {
         { key: 'student_number', label: 'Student ID', className: 'whitespace-nowrap' },
         { key: 'action_type', label: 'Action', render: r => r.action_type === 'SCHEDULE_PROCESSED' ? 'Processed' : 'Reopened' },
         { key: 'schedule_version', label: 'Version' },
-        { key: 'staff_name', label: 'Staff', className: 'whitespace-nowrap', render: r => <>{r.staff_name}<div className="text-xs text-gray-600">{r.staff_email} · {r.staff_role}</div></> },
-        { key: 'created_at', label: 'Date / time', className: 'whitespace-nowrap', render: r => new Date(r.created_at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo' }) },
+        { key: 'staff_name', label: 'Staff', className: 'whitespace-nowrap', render: r => <>{r.staff_name}<div className="text-xs text-gray-600">{r.staff_email} · {titleCase(r.staff_role)}</div></> },
+        { key: 'created_at', label: 'Date / time', className: 'whitespace-nowrap', render: r => new Date(r.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }) },
         { key: 'reason', label: 'Reason' },
       ]} /><Pager page={list.data.page} totalPages={list.data.totalPages} total={list.data.total} onPage={setPage} />
     </>}</Card>

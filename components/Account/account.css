@@ -11,9 +11,12 @@
 .acc-ok { color: var(--success-text); font-size: .875rem; margin: 0 0 12px; }
 .acc-btn { border: 0; border-radius: 6px; padding: 6px 12px; font-size: .8125rem; font-weight: 500; color: #fff; background: var(--primary-600); cursor: pointer; }
 .acc-btn:disabled { opacity: .5; cursor: not-allowed; }
-.acc-btn.acc-danger { background: var(--error-icon); }
-.acc-btn.acc-success { background: var(--success-icon); }
-.acc-btn.acc-dark { background: var(--gray-900); }
+/* Row actions use the same outlined style as the other tables (offerings, advisors); the page's main action stays primary. */
+.acc-btn.acc-danger { background: #fff; color: var(--error-text); border: 1px solid var(--error-border); }
+.acc-btn.acc-danger:hover:not(:disabled) { background: var(--error-bg); }
+.acc-btn.acc-success { background: #fff; color: var(--success-text); border: 1px solid var(--success-border); }
+.acc-btn.acc-success:hover:not(:disabled) { background: var(--success-bg); }
+.acc-btn.acc-dark { background: var(--primary-600); }
 .acc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .acc-note { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border: 1px solid var(--gray-200); background: #fff; border-radius: 8px; padding: 14px 16px; }
 .acc-note.acc-unread { background: var(--primary-50); border-color: var(--primary-200); }
@@ -32,3 +35,8 @@
 .acc-table td { padding: 10px 14px; border-top: 1px solid var(--gray-100); }
 .acc-table .acc-right { text-align: right; }
 @media (max-width: 560px) { .acc-row { grid-template-columns: 1fr; gap: 2px; } }
+
+/* Notification actions: "Open" goes to the page the notification is about. */
+.acc-note-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.acc-btn.acc-btn-ghost { background: #fff; color: var(--primary-700); border: 1px solid var(--gray-300); text-decoration: none; display: inline-block; }
+.acc-btn.acc-btn-ghost:hover { background: var(--gray-100); }

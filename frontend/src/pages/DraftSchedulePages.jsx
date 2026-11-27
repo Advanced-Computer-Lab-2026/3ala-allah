@@ -4,7 +4,7 @@
 //   Req 79 validation issues                            Req 80 mark Ready for Student Review
 // Slot assignment (Req 75-78) is Person 5's part: the "Slots" button of a course opens DraftSlotPicker.jsx.
 // Processing and reopening (Req 81-82, Person 5) are the "Process and reopen" card, DraftProcessCard.jsx.
-import { useCallback, useEffect, useState } from 'react';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import WeeklyCalendar from '../../../components/Offerings/WeeklyCalendar';
 import '../../../components/Offerings/offerings.css';
 import api, { errorMessage } from '../api/api';
@@ -127,7 +127,7 @@ function AddCourses({ studentRef, termId, version, editable, onChanged }) {
   );
 }
 
-export function DraftSchedulePanel({ studentRef }) {
+export function DraftSchedulePanel({ studentRef, onStatusChange }) {
   const [termId, setTermId] = useState('');
   const view = useApi(`${BASE}/${studentRef}`, termId ? { termId } : undefined);
   const [data, setData] = useState(null);
@@ -135,6 +135,15 @@ export function DraftSchedulePanel({ studentRef }) {
   const [slotsFor, setSlotsFor] = useState(null); // course code whose slots are open (Req 75-78)
   useEffect(() => { setTermId(''); setSlotsFor(null); }, [studentRef]);
   useEffect(() => { if (view.data) { setData(view.data); setNotes(view.data.draft?.notes ?? ''); } }, [view.data]);
+  // When an action here changes the student's workflow status (draft created, ready for review, processed, ...), tell
+  // the page around it, so the student's details and the list above show the new status without a reload.
+  const lastStatus = useRef(null);
+  useEffect(() => {
+    const status = data?.workflow_status;
+    if (!status) return;
+    if (lastStatus.current && lastStatus.current !== status) onStatusChange?.(status);
+    lastStatus.current = status;
+  }, [data?.workflow_status]); // eslint-disable-line react-hooks/exhaustive-deps
   const apply = useCallback((d) => { if (d?.term) { setData(d); setNotes(d.draft?.notes ?? ''); } }, []);
   const [state, run, setState] = useAction(apply);
   // A change made from "Add a course" shows its own message there, so the old one up here is cleared.
@@ -165,12 +174,16 @@ export function DraftSchedulePanel({ studentRef }) {
         <ErrorText>{state.err}</ErrorText>
         {data.can_create
           ? <p className="mb-4 text-sm text-gray-700">There is no schedule for {data.term.name} yet. Create an open draft, then add the courses.</p>
-          : <Alert tone="warning">A new draft cannot be created while the schedule is “{data.workflow_status}”.</Alert>}
+          : data.can_change === false
+            ? <Alert tone="info">There is no schedule for {data.term.name} yet. Only the student's assigned Advisor or a Coordinator can create it.</Alert>
+            : <Alert tone="warning">A new draft cannot be created while the schedule is “{data.workflow_status}”.</Alert>}
         <h3 className="mb-2 text-sm font-semibold text-gray-900">Scheduling preferences</h3>
         <div className="mb-4"><Preferences list={data.preferences} /></div>
-        <Button disabled={!data.can_create || state.busy} onClick={() => run(() => api.post(`${BASE}/${studentRef}`, { termId: tid }), 'Draft created.')}>
-          Create draft schedule
-        </Button>
+        {data.can_change !== false && (
+          <Button disabled={!data.can_create || state.busy} onClick={() => run(() => api.post(`${BASE}/${studentRef}`, { termId: tid }), 'Draft created.')}>
+            Create draft schedule
+          </Button>
+        )}
       </Card>
     );
   }
@@ -194,7 +207,13 @@ export function DraftSchedulePanel({ studentRef }) {
         </p>
         <ErrorText>{state.err}</ErrorText>
         <Alert tone="success">{state.ok}</Alert>
-        {!d.editable && <Alert tone="info">The schedule is “{data.workflow_status}”, so it is read-only here.</Alert>}
+        {!d.editable && (
+          <Alert tone="info">
+            {data.can_change === false
+              ? 'Only the student\'s assigned Advisor or a Coordinator can change this schedule, so it is read-only here.'
+              : `The schedule is “${data.workflow_status}”, so it is read-only here.`}
+          </Alert>
+        )}
         <CreditHours c={d.credit_hours} />
 
         <h3 className="mb-2 text-sm font-semibold text-gray-900">Courses</h3>
@@ -237,7 +256,8 @@ export function DraftSchedulePanel({ studentRef }) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <Card title="Validation" actions={<Badge tone={d.blocking_issues ? 'red' : 'green'}>{d.blocking_issues ? `${d.blocking_issues} blocking` : 'Valid'}</Badge>}>
+        <Card title="Validation" actions={<Badge tone={d.blocking_issues ? 'red' : d.issues.length ? 'amber' : 'green'}>{d.blocking_issues ? `${d.blocking_issues} blocking`
+          : d.issues.length ? `Valid · ${d.issues.length} warning${d.issues.length === 1 ? '' : 's'}` : 'Valid'}</Badge>}>
           <Issues issues={d.issues} />
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={!d.editable || Boolean(d.ready_blocker) || state.busy} onClick={markReady}>Mark Ready for Student Review</Button>

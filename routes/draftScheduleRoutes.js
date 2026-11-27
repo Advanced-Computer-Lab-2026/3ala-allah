@@ -51,7 +51,7 @@ router.delete('/:studentRef/courses/:courseCode/slots/:slotId', wrap(async (req,
 }));
 
 // Req 81-82: process and reopen.
-router.get('/:studentRef/process-status', wrap(async (req, res) => res.json(await processing.finalState(where(req)))));
+router.get('/:studentRef/process-status', wrap(async (req, res) => res.json(await processing.finalState({ ...where(req), viewer: viewer(req) }))));
 router.post('/:studentRef/process', wrap(async (req, res) => {
   res.json(await processing.processSchedule({ ...where(req), body: req.body, viewer: viewer(req) }));
 }));
