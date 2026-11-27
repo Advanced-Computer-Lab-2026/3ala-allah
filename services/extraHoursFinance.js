@@ -8,7 +8,9 @@
 //   await finance.recordDeferredCharge({ requestId, installment: { label: 'Spring 2027 installment', due_date }, by }); // Req 92
 // These only write the financial record. Changing the request's status and activating the hours stays in Person 8's code.
 //
-// Everything else here is read by the routes in routes/extraHoursFinanceRoutes.js.
+// Everything else here is read by the routes in routes/extraHoursFinanceRoutes.js. An Advisor asks for a paid or
+// deferred request to be cancelled with requestReversal (Req 120 notifies every Coordinator); the Coordinator then
+// refunds it or cancels the deferred charge with reverseRecord (Req 102).
 const crypto = require('node:crypto');
 const ExtraHoursRequest = require('../models/ExtraHoursRequest');
 const FinancialRecord = require('../models/ExtraHoursFinancialRecord');
@@ -120,6 +122,8 @@ function present(r) {
     status_label: STATUS_LABEL[r.status],
     date: r.record_date,
     has_receipt: ['PAID', 'REFUNDED', 'DEFERRED', 'CHARGE_CANCELLED'].includes(r.status),
+    reversal_request: r.reversal_request ? { at: r.reversal_request.at, reason: r.reversal_request.reason, by: r.reversal_request.by } : null,
+    reversal_requested: Boolean(r.reversal_request && !r.reversal), // waiting for the Coordinator
     reversal: r.reversal ? {
       type: r.reversal.type,
       type_label: r.reversal.type === 'REFUND' ? 'Refunded to wallet' : 'Removed from installment',
@@ -215,7 +219,7 @@ function parseDay(value, label, endOfDay) {
 }
 
 /** Req 99 search + Req 100 filters -> a MongoDB filter. Unknown values are rejected, not ignored. */
-function buildFilter({ q, from, to, settlementOption, status } = {}) {
+function buildFilter({ q, from, to, settlementOption, status, reversalRequested } = {}) {
   const filter = {};
   const search = typeof q === 'string' ? q.trim() : '';
   if (search) {
@@ -241,6 +245,10 @@ function buildFilter({ q, from, to, settlementOption, status } = {}) {
   if (status) {
     if (!RECORD_STATUSES.includes(status)) throw new HttpError(400, 'Unknown status.');
     filter.status = status;
+  }
+  if (reversalRequested === 'true' || reversalRequested === true) {
+    filter.reversal_request = { $ne: null }; // asked for by an Advisor ...
+    filter.reversal = null; //                  ... and not acted on yet
   }
   return filter;
 }
@@ -317,7 +325,7 @@ async function recordDetails(recordId) {
     request?.advisor_id ? User.findById(request.advisor_id).select('full_name').lean() : null,
     FinancialRecord.find({ request_id: record.request_id, _id: { $ne: record._id } }).sort({ record_date: -1 }).lean(),
   ]);
-  const byIds = [...new Set([...record.history.map((h) => h.by), record.reversal?.by].filter(Boolean))];
+  const byIds = [...new Set([...record.history.map((h) => h.by), record.reversal?.by, record.reversal_request?.by].filter(Boolean))];
   const names = new Map((await User.find({ _id: { $in: byIds } }).select('full_name').lean()).map((u) => [u._id, u.full_name]));
   return {
     ...present(record),
@@ -325,8 +333,78 @@ async function recordDetails(recordId) {
     other_records: others.map(present), // e.g. a failed attempt before the successful payment
     history: record.history.map((h) => ({ status: h.status, status_label: STATUS_LABEL[h.status], at: h.at, by: names.get(h.by) ?? null, note: h.note ?? null })),
     reversal_by: record.reversal ? names.get(record.reversal.by) ?? null : null,
+    reversal_requested_by: record.reversal_request ? names.get(record.reversal_request.by) ?? null : null,
     eligibility: reversalEligibility(record, request),
   };
+}
+
+// ------------------------------------------------------------------------------------------------ Req 102 / 120
+// An Advisor asks for a paid or deferred request to be cancelled. This is the "cancelled request" the Coordinator
+// then refunds or whose deferred charge is cancelled (reverseRecord), and it is the "financial-reversal request" every
+// Coordinator is notified about (Req 120). The money is not touched here.
+
+/** The settled record of a request that a reversal can apply to, or null. */
+async function activeRecordOf(requestId) {
+  return FinancialRecord.findOne({ request_id: String(requestId), status: { $in: ['PAID', 'DEFERRED'] }, reversal: null })
+    .sort({ record_date: -1 }).lean();
+}
+
+async function assertAdvisorOf(request, advisorId) {
+  if (request.advisor_id === advisorId) return;
+  const profile = await StudentProfile.findById(request.student_id).select('assigned_advisor_id').lean();
+  if (profile?.assigned_advisor_id === advisorId) return;
+  throw new HttpError(403, 'Only the student\'s Advisor can ask for this request to be cancelled.');
+}
+
+/** What the Advisor's request card shows: can a reversal be asked for, and was one asked for already. */
+async function reversalRequestState(requestId, advisorId) {
+  const request = await ExtraHoursRequest.findById(String(requestId)).lean();
+  if (!request) throw new HttpError(404, 'Extra-hours request not found.');
+  await assertAdvisorOf(request, advisorId);
+  const record = await activeRecordOf(request._id);
+  const reversed = await FinancialRecord.findOne({ request_id: request._id, reversal: { $ne: null } }).lean();
+  const pending = record?.reversal_request ?? null;
+  const done = reversed?.reversal ?? null;
+  const by = pending?.by ?? reversed?.reversal_request?.by;
+  const name = by ? (await User.findById(by).select('full_name').lean())?.full_name ?? null : null;
+  return {
+    can_request: Boolean(record && !pending && reversalEligibility(record, request).allowed),
+    action: record?.status === 'DEFERRED' ? 'CHARGE_CANCELLATION' : record ? 'REFUND' : null,
+    amount_egp: record ? egp(record.amount) : null,
+    pending: pending ? { at: pending.at, reason: pending.reason, by: name } : null,
+    completed: done ? { type: done.type, at: done.at, reason: done.reason } : null,
+  };
+}
+
+async function requestReversal(requestId, { reason, by }) {
+  const why = typeof reason === 'string' ? reason.trim() : '';
+  if (why.length < 3) throw new HttpError(400, 'Give the reason the request should be cancelled.');
+  if (why.length > 500) throw new HttpError(400, 'The reason must be at most 500 characters.');
+  const request = await ExtraHoursRequest.findById(String(requestId)).lean();
+  if (!request) throw new HttpError(404, 'Extra-hours request not found.');
+  await assertAdvisorOf(request, by);
+  const record = await activeRecordOf(request._id);
+  if (!record) throw new HttpError(409, 'Only a paid or deferred request that has not been reversed can be cancelled.');
+  const eligibility = reversalEligibility(record, request);
+  if (!eligibility.allowed) throw new HttpError(409, eligibility.reason);
+
+  const now = new Date();
+  const claimed = await FinancialRecord.findOneAndUpdate(
+    { _id: record._id, reversal_request: null, reversal: null },
+    { $set: { reversal_request: { by, at: now, reason: why } },
+      $push: { history: { status: record.status, at: now, by, note: `Cancellation requested: ${why}` } } },
+    { returnDocument: 'after' }
+  ).lean();
+  if (!claimed) throw new HttpError(409, 'A cancellation has already been requested for this request.');
+
+  const [advisor, label] = [(await User.findById(by).select('full_name').lean())?.full_name ?? 'An Advisor', record.request_number ?? record.request_id];
+  const action = record.status === 'DEFERRED' ? 'cancel the deferred charge' : 'refund the payment';
+  await require('./p6Notifications').notifyCoordinatorEvent({
+    type: 'FINANCIAL_REVERSAL_REQUESTED', eventId: record._id,
+    message: `${advisor} asked to cancel extra-hours request ${label} for ${record.student_name} (${record.guc_student_id}). `
+      + `Open Financial records to ${action} of EGP ${egp(record.amount)}. Reason: ${why}`,
+  }).catch(() => {}); // the request is saved even if a notification fails
+  return reversalRequestState(request._id, by);
 }
 
 // ------------------------------------------------------------------------------------------------ Req 102 (reverse)
@@ -412,6 +490,6 @@ module.exports = {
   recordPayment, recordDeferredCharge,
   studentHistory, studentReceipt, receiptOf,
   buildFilter, listRecords, filterOptions, exportCsv,
-  recordDetails, reversalEligibility, reverseRecord,
+  recordDetails, reversalEligibility, reverseRecord, requestReversal, reversalRequestState,
   present, STATUS_LABEL, OPTION_LABEL, METHOD_LABEL,
 };

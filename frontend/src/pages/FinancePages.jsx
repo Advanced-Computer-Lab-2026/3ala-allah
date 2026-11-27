@@ -1,10 +1,12 @@
 // Person 9: extra-hours financial records.
 //   MyPaymentsPage         Advising Student             Req 97 payment + deferred-charge history, Req 94 receipt / confirmation
 //   FinancialRecordsPage   Coordinator / Administrator  Req 98 list, 99 search, 100 filters, 101 details, 102 refund / cancel, 127 export
+//                                                       + the Advisor cancellation requests waiting for action (Req 120)
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api/api';
 import {
-  Badge, Button, Card, Details, ErrorText, Loading, Muted, OkText, Page, Pager, Table, fmtDate, fmtDateTime, inputClass, useApi,
+  Alert, Badge, Button, Card, Details, ErrorText, Loading, Muted, OkText, Page, Pager, Table, fmtDate, fmtDateTime, inputClass, useApi,
 } from '../ui';
 
 const BASE = '/extra-hours-finance';
@@ -118,7 +120,7 @@ export function MyPaymentsPage() {
 
 // ------------------------------------------------------------------------------------------------ staff
 
-const EMPTY = { q: '', from: '', to: '', settlementOption: '', status: '' };
+const EMPTY = { q: '', from: '', to: '', settlementOption: '', status: '', reversalRequested: '' };
 const PAGE_SIZE = 20;
 
 /** Req 101 details + Req 102 reversal. */
@@ -128,6 +130,9 @@ function RecordDetails({ id, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState({ ok: '', err: '' });
   useEffect(() => { setReason(''); setMsg({ ok: '', err: '' }); }, [id]);
+  // An Advisor's cancellation request supplies the reason; the Coordinator can still edit it.
+  const advisorReason = r?.reversal_requested ? r.reversal_request.reason : '';
+  useEffect(() => { if (advisorReason) setReason(advisorReason); }, [id, advisorReason]);
 
   const submit = async () => {
     const e = r.eligibility;
@@ -192,6 +197,11 @@ function RecordDetails({ id, onClose, onChanged }) {
           {r.request && <div className="mt-4"><CourseTable courses={r.request.courses} /></div>}
 
           <div className="mt-4 border-t border-gray-200 pt-4">
+            {r.reversal_request && (
+              <Alert tone={r.reversal_requested ? 'warning' : 'info'}>
+                {r.reversal_requested_by ?? 'The Advisor'} asked for this request to be cancelled on {fmtDateTime(r.reversal_request.at)}: {r.reversal_request.reason}
+              </Alert>
+            )}
             {r.eligibility.allowed ? (
               <>
                 <h3 className="mb-1 text-sm font-semibold text-gray-900">{r.eligibility.label}</h3>
@@ -220,7 +230,8 @@ export function FinancialRecordsPage() {
   const [filters, setFilters] = useState(EMPTY);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState(null);
+  const [query] = useSearchParams();
+  const [openId, setOpenId] = useState(() => query.get('open')); // ?open=<id>: a link from the Pending work dashboard
   const options = useApi(`${BASE}/records/options`);
   const active = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
   const list = useApi(`${BASE}/records`, { ...active, page, limit: PAGE_SIZE });
@@ -248,6 +259,11 @@ export function FinancialRecordsPage() {
             <option value="">Status: all</option>
             {options.data?.statuses.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
+          <label className="flex items-center gap-2 self-center text-sm text-gray-700">
+            <input type="checkbox" checked={filters.reversalRequested === 'true'}
+              onChange={(e) => { setFilters((f) => ({ ...f, reversalRequested: e.target.checked ? 'true' : '' })); setPage(1); }} />
+            Cancellation requested
+          </label>
           {Object.keys(active).length > 0 && (
             <Button type="button" variant="ghost" onClick={() => { setFilters(EMPTY); setSearch(''); setPage(1); }}>Clear</Button>
           )}
@@ -276,7 +292,12 @@ export function FinancialRecordsPage() {
                 { key: 'option', label: 'Settlement', render: (r) => <>{r.settlement_option_label}<div className="text-xs text-gray-500">{r.payment_method_label ?? r.installment?.label}</div></> },
                 { key: 'reference', label: 'Transaction / deferred-charge ref.', className: 'font-mono text-xs', render: (r) => r.reference ?? '—' },
                 { key: 'date', label: 'Date', className: 'whitespace-nowrap', render: (r) => fmtDateTime(r.date) },
-                { key: 'status', label: 'Status', render: (r) => <FinanceStatus record={r} /> },
+                { key: 'status', label: 'Status', render: (r) => (
+                  <>
+                    <FinanceStatus record={r} />
+                    {r.reversal_requested && <div className="mt-1"><Badge tone="red">Cancellation requested</Badge></div>}
+                  </>
+                ) },
               ]} />
             <Pager page={d.page} totalPages={d.totalPages} total={d.total} onPage={setPage} />
           </>
