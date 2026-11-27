@@ -23,6 +23,24 @@ const TERMS = [
   },
 ];
 
+// Demo data must stay usable on the day it is seeded. A deadline that has already passed while its term is still
+// running would block swaps (Req 35-39), slot changes (Req 40-42) and advising work, so it is moved to two weeks
+// from now, kept inside the term. Deadlines still in the future, and terms that have ended, keep their dates.
+const DAY = 86400000;
+function demoDeadline(fixed, term, now = new Date()) {
+  const deadline = new Date(fixed);
+  const start = new Date(term.term_start);
+  const end = new Date(term.term_end);
+  if (deadline > now || now > end) return fixed;
+  const moved = new Date(Math.min(now.getTime() + 14 * DAY, end.getTime() - DAY));
+  return (moved < start ? start : moved).toISOString();
+}
+const withDemoDeadlines = (t, now) => ({
+  ...t,
+  advising_deadline: demoDeadline(t.advising_deadline, t, now),
+  swap_deadline: demoDeadline(t.swap_deadline, t, now),
+});
+
 async function run() {
   await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/guc_schedule');
 
@@ -33,8 +51,12 @@ async function run() {
   const electives = docs.filter((d) => d.course_type === 'ELECTIVE').length;
   console.log(`Course catalogue: ${docs.length} courses (${docs.length - electives} CS/DMET + ${electives} electives), ${c.upsertedCount} new.`);
 
-  for (const t of TERMS) {
+  for (const official of TERMS) {
+    const t = withDemoDeadlines(official);
     const { value } = validateTerm(t);
+    if (t.advising_deadline !== official.advising_deadline || t.swap_deadline !== official.swap_deadline) {
+      console.log(`Term: ${official.academic_year} ${official.season} deadlines had passed; moved to two weeks from today for the demo.`);
+    }
     await AcademicTerm.updateOne(
       { academic_year: value.academic_year, season: value.season },
       { $set: value, $setOnInsert: { _id: randomUUID() } },
@@ -46,4 +68,4 @@ async function run() {
 }
 
 if (require.main === module) run().catch((e) => { console.error(e); process.exit(1); });
-module.exports = { TERMS };
+module.exports = { TERMS, demoDeadline };

@@ -6,6 +6,9 @@
 //   4. a few in-app notifications for every seeded user                    (Req 5, Person 2)
 //   5. a wallet with a refund credit and a payment debit per Advising Student (Req 89, Person 7)
 //   6. demo extra-hours requests with payments and deferred charges         (seedFinancialRecords.js, Person 9)
+//   7. extra-hours requests, exit exams and graduation plans                 (seedExtraHours.js, seedGraduation.js)
+//   8. course offerings, standard schedules, advising schedules and slot-change requests
+//                                                                           (seedOfferings.js, seedSlotChanges.js)
 // Safe to run again. NOTE: seedStudents.js re-creates its users (new ids) on every run, so notifications of
 // the old users are removed and re-created here.   npm run seed:all
 const { execFileSync } = require('node:child_process');
@@ -75,6 +78,8 @@ async function run() {
   runSeed('seedFinancialRecords.js'); // Person 9: needs the students and their wallets above
   runSeed('seedExtraHours.js'); // Person 8 (Sprint 2): requests in every state (needs the students, catalogue and terms)
   runSeed('seedGraduation.js'); // Person 7: exit-exam and graduation-plan demo data (needs the academic records)
+  runSeed('seedOfferings.js'); // Person 6: offerings, standard schedules, group assignments and advising schedules
+  runSeed('seedSlotChanges.js'); // Person 2 (Sprint 2): slot-change requests in every status (needs the advising schedules)
 }
 
 run().catch((e) => { console.error(e); process.exit(1); });
