@@ -100,7 +100,8 @@ async function processSchedule({ studentRef, termId, body = {}, viewer }) {
   const blockers = await processBlockers(ctx);
   if (blockers.length) throw new HttpError(409, `The schedule cannot be processed yet. ${blockers[0]}`, { errors: { blockers } });
 
-  await transition(ctx, viewer, 'SCHEDULE_PROCESSED', `${ctx.term.name} schedule processed`, body.version);
+  // No note: the history's Reason column is for reopening only (Req 123).
+  await transition(ctx, viewer, 'SCHEDULE_PROCESSED', '', body.version);
   return drafts.getDraft({ studentRef: ctx.profile._id, termId: ctx.term._id });
 }
 
