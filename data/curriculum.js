@@ -123,6 +123,30 @@ const ELECTIVE_SLOTS = [
 
 const ENGLISH_CODES = ['AS 102', 'SM 101', 'CPS 402', 'RPW 401'];
 
+// Weekly lecture / tutorial / lab hours of each course, from the same sheet (2 hours = 1 lecture, tutorial or lab).
+// Used by seed/seedOfferings.js so each offering only has the components the course really has: CHEMp 102 is a lab,
+// MATH 103 has no lab, and so on. A schedule holds one group per component, so this decides which components exist.
+// English courses list only "2 Hours" (one class) and German "4 Hours" (lecture + tutorial); electives are 2+2+0.
+const COMPONENT_HOURS = {
+  'CSEN 102': [2, 2, 2], 'MATH 103': [4, 4, 0], 'CHEMp 102': [0, 0, 2], 'CHEMt 102': [2, 2, 0], 'PHYS 101': [3, 2, 0], 'EDPT 201': [1, 2, 0],
+  'MATH 203': [4, 4, 0], 'PHYS 202': [3, 2, 0], 'CSEN 202': [2, 2, 2], 'ENGD 301': [1, 2, 0], 'ELCT 201': [2, 2, 0],
+  'MATH 301': [4, 4, 0], 'PHYSp 301': [0, 0, 2], 'PHYSt 301': [3, 2, 0], 'ELCT 301': [2, 2, 2], 'CSEN 301': [2, 2, 2],
+  'MATH 401': [2, 2, 0], 'CSEN 403': [2, 2, 0], 'CSIS 402': [2, 2, 0], 'CSEN 401': [2, 0, 2], 'ELCT 401': [2, 2, 2], 'COMM 401': [2, 2, 2],
+  'MATH 501': [2, 2, 0], 'DMET 501': [2, 2, 0], 'CSEN 501': [2, 2, 2], 'CSEN 503': [2, 2, 0], 'CSEN 605': [2, 2, 0], 'CSEN 502': [4, 2, 0],
+  'DMET 502': [2, 2, 2],
+  'CSEN 601': [2, 2, 2], 'CSEN 602': [2, 2, 0], 'MNGT 601': [2, 0, 0], 'DMET 602': [2, 0, 2], 'CSEN 603': [2, 0, 2], 'CSEN 604': [2, 0, 2],
+  'DMET 601': [2, 0, 2], 'DMET 603': [2, 2, 0],
+  'CSEN 701': [3, 2, 0], 'CSEN 703': [2, 2, 0], 'CSEN 702': [3, 2, 0], 'CSEN 704': [0, 0, 4], 'DMET 702': [3, 2, 2], 'DMET 703': [2, 2, 0],
+  'DMET 704': [2, 2, 0], 'DMET 706': [0, 0, 4],
+  'DMET 901': [2, 2, 0], 'CSEN 901': [2, 2, 0], 'CSEN 903': [0, 0, 4], 'DMET 902': [2, 2, 0], 'DMET 904': [0, 0, 4],
+  'HUMA 1001': [2, 2, 0], 'HUMA 1002': [2, 0, 0], 'CSEN 1001': [2, 2, 0], 'CSEN 1002': [0, 0, 4], 'CSEN 1003': [2, 2, 0],
+  'DMET 1001': [2, 2, 0], 'DMET 1002': [0, 0, 4], 'DMET 1003': [2, 2, 0],
+  'AS 102': [2, 0, 0], 'SM 101': [2, 0, 0], 'CPS 402': [2, 0, 0], 'RPW 401': [2, 0, 0],
+  'DE 101': [2, 2, 0], 'DE 202': [2, 2, 0], 'DE 303': [2, 2, 0], 'DE 404': [2, 2, 0],
+};
+/** [lecture, tutorial, lab] weekly hours of a course; electives and unknown codes default to a lecture and a tutorial. */
+const componentHours = (code) => COMPONENT_HOURS[code] ?? [2, 2, 0];
+
 // Odd semesters run in Winter, even semesters in Spring.
 const seasonForSemester = (sem) => (sem % 2 === 1 ? 'WINTER' : 'SPRING');
 
@@ -156,4 +180,4 @@ function catalogueDocs() {
   return [...core, ...electives];
 }
 
-module.exports = { COURSES, ELECTIVES, ELECTIVE_SLOTS, ENGLISH_CODES, seasonForSemester, catalogueDocs };
+module.exports = { COURSES, ELECTIVES, ELECTIVE_SLOTS, ENGLISH_CODES, COMPONENT_HOURS, componentHours, seasonForSemester, catalogueDocs };

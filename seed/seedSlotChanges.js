@@ -19,7 +19,8 @@ const { TYPE_LABEL, slotLabel } = require('../services/offeringRules');
 const DEMO = [
   ['53-1004', 'TUTORIAL', 'PENDING', 1, 'I would prefer a tutorial on Sunday or Monday; I commute on Thursdays.', null],
   ['53-1004', 'LAB', 'PENDING', 2, '', null],
-  ['53-1003', 'LECTURE', 'PENDING', 3, 'Any group that is not in the first slot, please.', null],
+  // Hana's schedule is Ready for Student Review, so she has no Pending request (that would make it Change Request Pending).
+  ['53-1003', 'LECTURE', 'REJECTED', 3, 'Any group that is not in the first slot, please.', 'There is only one lecture group for this course.'],
   ['53-1003', 'TUTORIAL', 'WITHDRAWN', 6, 'Group 2 if it has a seat.', null],
   ['54-1005', 'TUTORIAL', 'APPROVED', 9, 'A later slot on the same day would be ideal.', 'Moved to the group you asked for; it still had seats.'],
   ['54-1006', 'LECTURE', 'REJECTED', 12, 'I would like the other lecture group.', 'The other lecture group is full and it clashes with your lab.'],
@@ -51,6 +52,7 @@ async function run() {
   await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/guc_schedule');
   await ScheduleRequest.init();
   await ScheduleRequest.deleteMany({ kind: 'SLOT_CHANGE' });
+  await StudentProfile.updateMany({}, { $pull: { pending_request_types: 'SLOT_CHANGE' } });
 
   const usedByStudent = new Map();
   const skipped = [];
@@ -82,6 +84,8 @@ async function run() {
       ...(decided ? { decided_by: profile.assigned_advisor_id ?? null, decided_at: decided } : {}),
       created_at: submitted, updated_at: decided ?? (status === 'WITHDRAWN' ? new Date(submitted.getTime() + DAY) : submitted),
     });
+    // Same flag the app sets when a student submits a request (Req 52 "pending request" filter).
+    if (status === 'PENDING') await StudentProfile.updateOne({ _id: profile._id }, { $addToSet: { pending_request_types: 'SLOT_CHANGE' } });
     created += 1;
   }
   console.log(`Slot-change demo: ${created} request(s) created.` +

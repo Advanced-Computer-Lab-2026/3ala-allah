@@ -22,17 +22,22 @@ const advisors = [
 ];
 
 // [name, id, major, semester, standing, active, advisorIndex, actions...]
+// One student per advising status (Req 6). Every status is backed by real data from the later seeds:
+//   Ready for Student Review / Change Request Pending   a completed schedule (seedOfferings) + slot changes (seedSlotChanges)
+//   Pending Approval .. Ready to Process                an extra-hours request in that state (seedExtraHours, seedFinancialRecords)
+//   Processed / Reopened                                schedule-activity entries (seedOfferings)
+// Probation students cannot receive extra hours (Req 83), so they are only in states that need none.
 const advisingStudents = [
-  ['Omar Khaled', '52-1001', 'CS', 5, 'Good Academic Standing', true, 0, []],
+  ['Omar Khaled', '52-1001', 'CS', 5, 'Probation', true, 0, []],
   ['Nour Ahmed', '52-1002', 'DMET', 5, 'Good Academic Standing', true, 0, ['DRAFT_CREATED']],
   ['Hana Mostafa', '53-1003', 'CS', 3, 'Probation', true, 1, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW']],
   ['Ali Tarek', '53-1004', 'CS', 3, 'Good Academic Standing', true, 1, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'CHANGE_REQUESTED']],
   ['Malak Sherif', '54-1005', 'DMET', 7, 'Good Academic Standing', true, 2, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED']],
-  ['Ziad Hossam', '54-1006', 'CS', 7, 'Probation', true, 2, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED']],
+  ['Ziad Hossam', '54-1006', 'CS', 7, 'Good Academic Standing', true, 2, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED']],
   ['Farida Wael', '55-1007', 'DMET', 1, 'Good Academic Standing', true, 3, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED', 'PAYMENT_DEFERRED']],
   ['Youssef Ehab', '55-1008', 'CS', 1, 'Good Academic Standing', true, 3, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED', 'PAYMENT_CHOSEN']],
   ['Jana Hesham', '51-1009', 'CS', 9, 'Good Academic Standing', true, 4, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED', 'PAYMENT_CHOSEN', 'SCHEDULE_PROCESSED']],
-  ['Seif Magdy', '51-1010', 'DMET', 9, 'Probation', false, 4, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'STUDENT_ACCEPTED', 'SCHEDULE_APPROVED', 'PAYMENT_CHOSEN', 'SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED']],
+  ['Seif Magdy', '51-1010', 'DMET', 9, 'Probation', false, 4, ['DRAFT_CREATED', 'SENT_FOR_STUDENT_REVIEW', 'SCHEDULE_PROCESSED', 'SCHEDULE_REOPENED']],
 ];
 
 const normalStudents = [
@@ -89,6 +94,7 @@ async function run() {
       clock += Math.floor(day / 3);
       await WorkflowAction.collection.insertOne({
         student_id: studentId, action_type, performed_by: actorId, created_at: new Date(clock),
+        ...(action_type === 'SCHEDULE_REOPENED' ? { note: 'Reopened after the student was placed on probation; the hours must be reduced.' } : {}),
       });
     }
     await recalculateWorkflow(studentId);

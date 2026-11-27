@@ -4,8 +4,12 @@
 //   2. every CS/DMET course, 10 electives and the academic terms           (seed/seedCatalogue.js, Person 5)
 //   3. academic history (grades, failed / unattended / in-progress courses) for the Advising Students (seedAcademicRecords.js, Person 8)
 //   4. a few in-app notifications for every seeded user                    (Req 5, Person 2)
-//   5. a wallet with a refund credit and a payment debit per Advising Student (Req 89, Person 7)
-//   6. demo extra-hours requests with payments and deferred charges         (seedFinancialRecords.js, Person 9)
+//   5. a wallet with a refund credit per Advising Student (Req 89, Person 7)
+//   6. offerings, standard schedules, advising schedules and schedule activity (seedOfferings.js, P6)
+//   7. slot-change requests                                                (seedSlotChanges.js)
+//   8. extra-hours requests, payments and deferred charges                 (seedFinancialRecords.js, seedExtraHours.js)
+//   9. exit exam, graduation plans and mandatory-course removal requests   (seedGraduation.js)
+// Every advising student's workflow status is backed by this data (see the table in seedStudents.js).
 // Safe to run again. NOTE: seedStudents.js re-creates its users (new ids) on every run, so notifications of
 // the old users are removed and re-created here.   npm run seed:all
 const { execFileSync } = require('node:child_process');
@@ -15,7 +19,7 @@ const User = require('../models/User');
 const StudentProfile = require('../models/StudentProfile');
 const Notification = require('../models/Notification');
 const Wallet = require('../models/Wallet');
-const { creditWallet, debitWallet } = require('../services/walletService');
+const { creditWallet } = require('../services/walletService');
 
 // Each seed script connects, seeds and disconnects on its own, so run them one after another.
 const runSeed = (file) => execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit', env: process.env });
@@ -50,7 +54,7 @@ async function seedNotifications() {
   await mongoose.disconnect();
 }
 
-// Req 89: every Advising Student gets a wallet with one refund credit and one payment debit (amounts in piastres).
+// Req 89: every Advising Student gets a wallet with a refund credit (amounts in piastres).
 // Re-running replaces the demo wallets, and wallets of users that no longer exist are removed.
 async function seedWallets() {
   await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/guc_schedule');
@@ -59,8 +63,9 @@ async function seedWallets() {
   await Wallet.deleteMany({ student_id: { $nin: ids } });
   for (const id of ids) {
     await Wallet.deleteOne({ student_id: id });
+    // Only a refund credit: payment debits come from real extra-hours payments (seedFinancialRecords.js pays one from
+    // a wallet), so every debit in a wallet's history points at an actual request (Req 89).
     await creditWallet(id, 150000, { related_type: 'REFUND_REQUEST', related_id: 'DEMO-REFUND-1', description: 'Refund for a dropped course' });
-    await debitWallet(id, 45000, { related_type: 'PAYMENT', related_id: 'DEMO-PAYMENT-1', description: 'Extra credit hours' });
   }
   console.log(`Wallets: ${ids.length} Advising Student wallet(s) seeded.`);
   await mongoose.disconnect();
@@ -72,6 +77,8 @@ async function run() {
   runSeed('seedAcademicRecords.js'); // needs the students and the catalogue above
   await seedNotifications();
   await seedWallets();
+  runSeed('seedOfferings.js'); //   Req 22-33: offerings, standard schedules, advising schedules, schedule activity (needs the records)
+  runSeed('seedSlotChanges.js'); // Req 40-48: slot-change requests (needs the advising schedules)
   runSeed('seedFinancialRecords.js'); // Person 9: needs the students and their wallets above
   runSeed('seedExtraHours.js'); // Person 8 (Sprint 2): requests in every state (needs the students, catalogue and terms)
   runSeed('seedGraduation.js'); // Person 7: exit-exam and graduation-plan demo data (needs the academic records)
