@@ -1,5 +1,5 @@
 // Req 19: view the course catalogue (search + filters) and open a course's details.
-// From here the Administrator adds (18), edits (20), deletes (21) and imports courses from CSV (128).
+// From here the Administrator adds (18), edits (20), deletes (21) and imports courses from CSV (128)..
 import React, { useCallback, useEffect, useState } from 'react';
 import api, { errorMessage, SEASON_LABEL, TYPE_LABEL } from './api';
 import CourseForm from './CourseForm';
