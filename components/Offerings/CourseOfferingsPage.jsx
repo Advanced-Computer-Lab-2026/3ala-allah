@@ -30,7 +30,7 @@ export default function CourseOfferingsPage({ role = 'ADMIN' }) {
 
   const term = useMemo(() => options?.terms.find((t) => t._id === termId) ?? null, [options, termId]);
 
-  // Start on the term that is running now (or the next one), not simply the newest one.
+  // Start on the term that is running now (or the next one), not simply the newest one..
   useEffect(() => {
     Promise.all([
       api.get('/offerings/options'),
