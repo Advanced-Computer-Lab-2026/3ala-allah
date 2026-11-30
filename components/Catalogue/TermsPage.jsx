@@ -1,5 +1,5 @@
 // Req 16: create an academic term with its registration and advising-season dates
-// Req 17: update a term and its dates
+// Req 17: update a term and its dates.
 import React, { useEffect, useState } from 'react';
 import api, { errorMessage, fieldErrors, formatDay, formatDateTime, fromInput, toDateInput, toDateTimeInput, SEASON_LABEL } from './api';
 import './catalogue.css';
