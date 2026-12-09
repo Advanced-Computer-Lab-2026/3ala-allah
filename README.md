@@ -349,22 +349,50 @@ npm --prefix frontend run dev
 
 **5. (Optional) Turn on the AI features (Sprint 3).** The AI Schedule Builder (an advising student's "Draft schedule"
 tab) and the AI Study Coach (the advising student's "Study coach" page, and the "Study coach" tab staff see) use
-Gemma 4 running on your own computer through LM Studio, so no API key is needed and no student data leaves the machine. Install LM Studio, download `google/gemma-4-12b`, then:
+Gemma 4 running on your own computer through LM Studio. No API key is needed, nothing goes over the internet once the
+model is downloaded, and no student data leaves the machine. Only the computer that runs the app needs the model;
+people who just open the app in a browser need nothing extra.
 
-```bash
-lms server start
-```
+1. Install [LM Studio](https://lmstudio.ai) and open it once. This also installs the `lms` command-line tool.
+2. Download the model (about 7 GB): search for `google/gemma-4-12b` in LM Studio's model search, or run
+   `lms get google/gemma-4-12b` (check `lms --help` if your version names the command differently).
+3. Start the local server and load the model:
 
-```bash
-lms load google/gemma-4-12b
-```
+   ```bash
+   lms server start
+   ```
 
-Set `AI_BASE_URL` in `.env` to the address `lms server start` printed (for example `http://127.0.0.1:1234/v1`) and
-`AI_MODEL=google/gemma-4-12b`. The first answer after loading the model can be slow, so try the builder once before a
-demo. Without the model both still work: the Advisor sets the builder's wishes with checkboxes, a built-in
-explanation replaces the AI one, and the coach gives built-in study plans (only its chat needs the model). The coach
-sends each student one in-app reminder per study week for every plan with tasks left (an hourly job started by
-`server.js`).
+   ```bash
+   lms load google/gemma-4-12b
+   ```
+
+   `lms server start` prints the port. It is usually 1234, but LM Studio picks another one (such as 1235) when 1234
+   is taken.
+4. Add these lines to `.env`, with your port:
+
+   ```
+   AI_BASE_URL=http://127.0.0.1:1234/v1
+   AI_MODEL=google/gemma-4-12b
+   ```
+
+5. Run the app as usual (`npm start`). When the model is reachable, the builder card and the Study coach page show a
+   purple "google/gemma-4-12b · on this computer" badge.
+
+Good to know:
+
+- **Hardware:** the 12B model needs about 7 GB of free memory. On a slower laptop it works, just more slowly. As a
+  guide, understanding the wishes takes about 8 seconds, and a study plan or a chat answer 20-40 seconds.
+- **Warm-up:** the first request after the model is loaded can stall, so try each feature once before a demo.
+- **Without the model nothing breaks:** the Advisor sets the builder's wishes with checkboxes, a built-in explanation
+  replaces the AI one, and the coach gives built-in study plans (only its chat needs the model). Set
+  `AI_ENABLED=false` to switch the AI off on purpose. `AI_TIMEOUT_MS` (default 45000) is the time limit for the short
+  AI requests.
+- **Other model servers:** any server with an OpenAI-compatible API should work, for example Ollama with
+  `AI_BASE_URL=http://127.0.0.1:11434/v1`, but only LM Studio has been tested. The app asks for JSON-schema answers
+  and turns Gemma's "thinking" off (`reasoning_effort: "none"`); a server that ignores this answers much more slowly
+  and may hit the time limit.
+- **Reminders:** the coach sends each student one in-app reminder per study week for every plan with tasks left
+  (an hourly job started by `server.js`).
 
 ---
 
