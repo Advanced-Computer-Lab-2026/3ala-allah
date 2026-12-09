@@ -45,7 +45,7 @@ hand, so everyone sees the same truth.
 
 ## Build status
 
-- **Tests:** 484 automated tests pass (`npm test`, Node's built-in test runner against an in-memory MongoDB).
+- **Tests:** 510 automated tests pass (`npm test`, Node's built-in test runner against an in-memory MongoDB).
 - **Sprint 1 and Sprint 2** functional requirements (Req 1–128) are implemented. Run `npm run seed:all` to get a
   demo database where every workflow status, request type and queue has data.
 - There is **no CI pipeline** yet. Tests are run locally before merging.
@@ -466,7 +466,7 @@ curl -b cookies.txt "http://localhost:5050/api/students?studentType=ADVISING&wor
 
 ## Tests
 
-The project has **484 automated tests in 40 files** (Node's `node:test`). API tests run the real Express app with
+The project has **510 automated tests in 43 files** (Node's `node:test`). API tests run the real Express app with
 `supertest` against a throwaway MongoDB replica set from `mongodb-memory-server`, so nothing touches your database.
 External services (Google, SMTP) are replaced by fakes.
 
@@ -482,9 +482,10 @@ npm run test:offerings                           # a group (also: test:catalogue
 | Advising rules, drafts, processing (Req 59–82) | `advisingRules.unit` (29), `draftSchedules.api` (9), `draftSlots.api` (7), `draftProcessing.api` (7), `draftScheduleRules.unit` (7) |
 | Slot changes, swaps, schedules (Req 31–48) | `slotChangeRequests.api` (28), `schedule.api` (15), `slotChangeFlow.api` (4) |
 | Extra hours and finance (Req 83–102, 127) | `extraHours.api` (23), `extraHours.rules.unit` (11), `extraHoursFinance.api` (16), `wallet.api` (8) |
-| Records, graduation, exit exams (Req 54–56, 103–115) | `records.api` (19), `academicHistory.unit` (16), `graduationPlans.api` (18), `graduationRules.unit` (9), `exitExams.api` (14) |
-| Auth, users, advisors, catalogue (Req 1–21, 128) | `auth` (15), `advisors.api` (17), `students` (11), `catalogue.unit` (13), `catalogue.api` (10), … |
+| Records, graduation, exit exams (Req 54–56, 103–115) | `records.api` (19), `academicHistory.unit` (16), `graduationPlans.api` (18), `graduationRules.unit` (9), `exitExams.api` (15) |
+| Auth, users, advisors, catalogue (Req 1–21, 128) | `auth` (15), `advisors.api` (17), `students` (11), `catalogue.unit` (13), `catalogue.api` (11), … |
 | Calendar sync (Req 116) | `calendar` (17) |
+| AI Schedule Builder and Study Coach (Sprint 3) | `scheduleBuilderRules.unit` (7), `scheduleBuilder.api` (6), `studyCoachRules.unit` (6), `studyCoach.api` (5) |
 
 **Example tests**
 
