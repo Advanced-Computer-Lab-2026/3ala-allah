@@ -25,6 +25,8 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   // P6 (Yehia El Shayeb, 58-6588): offerings and standard schedule templates.
   app.use('/api/offerings', express.json({ limit: '200kb' }), require('./routes/offeringRoutes'));
   app.use('/api/templates', express.json({ limit: '200kb' }), require('./routes/templateRoutes'));
+  // Sprint 3, Feature 4: Study-Partner Finder for advising students.
+  app.use('/api/study-partners', express.json({ limit: '8kb' }), require('./routes/studyPartnerRoutes'));
   app.use(express.json({ limit: '8kb' }));
   // Person 3 (Req 59, 60, 63-70): advising and mandatory-course workflows.
 app.use('/api/advising', require('./routes/advisingRoutes'));

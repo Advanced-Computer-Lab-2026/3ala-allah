@@ -25,6 +25,7 @@ import CourseOfferingsPage from '../../components/Offerings/CourseOfferingsPage'
 import StandardSchedulesPage from '../../components/Offerings/StandardSchedulesPage';
 import {AdvisingWorkspaceHomePage,StudentAdvisingPage,} from './pages/AdvisingWorkspacePages';
 import {RemovalRequestsPage,RemovalRequestDetailsPage,} from './pages/MandatoryRemovalPages';
+import { StudyPartnersPage } from './pages/StudyPartnersPage'; // Sprint 3, Feature 4
 
 const ROLE_LABEL = { ADMIN: 'Administrator', COORDINATOR: 'Coordinator', ADVISOR: 'Advisor', STUDENT: 'Student' };
 
@@ -96,6 +97,7 @@ function pagesFor(user) {
           { path: '/gateway/:requestId/:sessionId', label: 'Payment gateway', hidden: true, element: <SandboxGatewayPage /> },
           { path: '/wallet', label: 'Wallet', element: <WalletPage /> },
           { path: '/payments', label: 'Extra-hours payments', element: <MyPaymentsPage /> },
+          { path: '/study-partners', label: 'Study partners', element: <StudyPartnersPage /> }, // Sprint 3, Feature 4
         ]
         : [...common,
           { path: '/schedule', label: 'My schedule', element: <MySchedulePage /> },
