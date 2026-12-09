@@ -46,8 +46,10 @@ async function post(path, body, timeoutMs) {
 }
 
 /** One chat completion. Returns the text of the answer. */
-async function chat({ system, user, schema = null, maxTokens = 600, temperature = 0 }) {
-  const { model, timeoutMs, enabled } = config();
+async function chat({ system, user, schema = null, maxTokens = 600, temperature = 0, timeoutMs: callTimeout = null }) {
+  const { model, timeoutMs: defaultTimeout, enabled } = config();
+  // Long answers (a study plan) may take longer than the default; AI_TIMEOUT_MS still caps short ones.
+  const timeoutMs = callTimeout ? Math.max(callTimeout, defaultTimeout) : defaultTimeout;
   if (!enabled) throw new AiUnavailableError('The AI assistant is switched off (AI_ENABLED=false). Use the checkboxes instead.');
   const body = {
     model,

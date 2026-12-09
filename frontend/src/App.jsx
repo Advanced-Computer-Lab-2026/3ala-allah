@@ -16,6 +16,7 @@ import { CoordinatorPlansPage } from './pages/GraduationReviewPages';
 import { StudentGraduationPage } from './pages/StudentGraduationPage';
 import { SlotChangeRequestsPage } from './pages/SlotChangePages';
 import { PendingWorkPage } from './pages/DashboardPages';
+import { StudyCoachPage } from './pages/StudyCoachPages';
 import Profile from '../../components/Account/Profile';
 import Notifications from '../../components/Account/Notifications';
 import AdminUserManagement from '../../components/Account/AdminUserManagement';
@@ -90,6 +91,7 @@ function pagesFor(user) {
           { path: '/schedule', label: 'My schedule', element: <MySchedulePage /> },
           { path: '/record', label: 'Academic record', element: <MyRecordPage /> },
           { path: '/my-advising', label: 'My advising', element: <MyAdvisingPage /> },
+          { path: '/study-coach', label: 'Study coach', element: <StudyCoachPage /> }, // Sprint 3, Feature 2
           { path: '/graduation', label: 'Graduation plan', element: <StudentGraduationPage /> },
           { path: '/extra-hours', label: 'Extra hours', element: <StudentExtraHoursPage /> },
           // The simulated payment-gateway page (Req 91, 93): reachable only through "Continue to the payment gateway", not in the menu.

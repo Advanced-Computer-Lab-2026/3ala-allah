@@ -347,9 +347,9 @@ For development with hot reload, run the API with `npm run dev`, and the fronten
 npm --prefix frontend run dev
 ```
 
-**5. (Optional) Turn on the AI Schedule Builder (Sprint 3).** The builder on an advising student's "Draft schedule"
-tab uses Gemma 4 running on your own computer through LM Studio, so no API key is needed and no student data leaves
-the machine. Install LM Studio, download `google/gemma-4-12b`, then:
+**5. (Optional) Turn on the AI features (Sprint 3).** The AI Schedule Builder (an advising student's "Draft schedule"
+tab) and the AI Study Coach (the advising student's "Study coach" page, and the "Study coach" tab staff see) use
+Gemma 4 running on your own computer through LM Studio, so no API key is needed and no student data leaves the machine. Install LM Studio, download `google/gemma-4-12b`, then:
 
 ```bash
 lms server start
@@ -361,8 +361,10 @@ lms load google/gemma-4-12b
 
 Set `AI_BASE_URL` in `.env` to the address `lms server start` printed (for example `http://127.0.0.1:1234/v1`) and
 `AI_MODEL=google/gemma-4-12b`. The first answer after loading the model can be slow, so try the builder once before a
-demo. Without the model the builder still works: the Advisor sets the wishes with checkboxes, and a built-in
-explanation replaces the AI one.
+demo. Without the model both still work: the Advisor sets the builder's wishes with checkboxes, a built-in
+explanation replaces the AI one, and the coach gives built-in study plans (only its chat needs the model). The coach
+sends each student one in-app reminder per study week for every plan with tasks left (an hourly job started by
+`server.js`).
 
 ---
 
