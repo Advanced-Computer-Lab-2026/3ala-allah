@@ -26,6 +26,7 @@ import StandardSchedulesPage from '../../components/Offerings/StandardSchedulesP
 import {AdvisingWorkspaceHomePage,StudentAdvisingPage,} from './pages/AdvisingWorkspacePages';
 import {RemovalRequestsPage,RemovalRequestDetailsPage,} from './pages/MandatoryRemovalPages';
 import { StudyPartnersPage } from './pages/StudyPartnersPage'; // Sprint 3, Feature 4
+import { ConflictReviewPage, StudentConflictsPage } from './pages/ConflictRequestPages'; // Sprint 3, Feature 5
 
 const ROLE_LABEL = { ADMIN: 'Administrator', COORDINATOR: 'Coordinator', ADVISOR: 'Advisor', STUDENT: 'Student' };
 
@@ -56,6 +57,7 @@ function pagesFor(user) {
         { path: '/students', label: 'Students', element: <StudentDirectoryPage role="COORDINATOR" /> },
         { path: '/advisors', label: 'Advisors', element: <AdvisorsPage /> },
         { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="COORDINATOR" /> },
+        { path: '/conflict-requests', label: 'Class conflicts', element: <ConflictReviewPage /> }, // Sprint 3, Feature 5
         { path: '/schedules', label: 'Standard schedules', element: <StandardSchedulesPage role="COORDINATOR" /> },
         { path: '/offerings', label: 'Offerings', element: <CourseOfferingsPage role="COORDINATOR" /> },
         { path: '/extra-hours', label: 'Extra-hours requests', element: <CoordinatorExtraHoursPage /> },
@@ -74,6 +76,7 @@ function pagesFor(user) {
       return [...common,
         { path: '/advising-students', label: 'Advising students', element: <AdvisorDirectoryPage /> },
         { path: '/slot-changes', label: 'Slot changes', element: <SlotChangeRequestsPage role="ADVISOR" /> },
+        { path: '/conflict-requests', label: 'Class conflicts', element: <ConflictReviewPage /> }, // Sprint 3, Feature 5
         { path: '/extra-hours', label: 'Extra-hours requests', element: <AdvisorExtraHoursPage /> },
         { path: '/graduation-plans', label: 'Graduation plans', element: <AdvisorGraduationPlansPage /> },
         { path: '/exit-exams', label: 'Exit exams', element: <AdvisorExitExamsPage /> },
@@ -98,10 +101,12 @@ function pagesFor(user) {
           { path: '/wallet', label: 'Wallet', element: <WalletPage /> },
           { path: '/payments', label: 'Extra-hours payments', element: <MyPaymentsPage /> },
           { path: '/study-partners', label: 'Study partners', element: <StudyPartnersPage /> }, // Sprint 3, Feature 4
+          { path: '/conflicts', label: 'Class conflicts', element: <StudentConflictsPage /> }, // Sprint 3, Feature 5
         ]
         : [...common,
           { path: '/schedule', label: 'My schedule', element: <MySchedulePage /> },
           { path: '/swap-groups', label: 'Swap groups', element: <SwapGroupsPage /> },
+          { path: '/conflicts', label: 'Class conflicts', element: <StudentConflictsPage /> }, // Sprint 3, Feature 5
         ];
   }
 }

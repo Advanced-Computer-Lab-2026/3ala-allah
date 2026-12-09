@@ -191,6 +191,24 @@ Everything below is in the current build (Sprint 1 and Sprint 2, Req 1–128). R
 - Course offerings with lecture, tutorial and lab groups, duplicate from a previous term, publish or unpublish (22–27).
 - Record semester standings (triggers the Req 118 warning); read-only access to schedules and advising summaries.
 
+**Sprint 3, Features 4 and 5**
+- **Study-Partner Finder (Feature 4, advising students, "Study partners" page).** Advising students often take
+  courses with students from other batches whom they do not know. A student who turns on "Show me to study partners"
+  sees the other advising students who also turned it on: name, GUC ID, GUC email, current courses and an optional
+  note, with the students who share the most current courses first and a filter by course. It is opt-in, off by
+  default and reciprocal: only students who share their own details can see the list. Deactivated accounts never appear.
+- **One-Time Conflict Request (Feature 5, every student, "Class conflicts" page).** A student who has an evaluation
+  (or another conflict) at the same time as one of their classes clicks that class on their weekly schedule, picks the
+  one date, gives the reason and uploads proof (PDF, PNG or JPG, up to 2 MB), and asks to attend another group that
+  week, a make-up session or an excused absence. The system lists only the other groups of the same course and class
+  type that week that do not clash with the student's schedule. The student's Advisor (advising students) or any
+  Coordinator sees the request and the proof on one screen ("Class conflicts") and approves or rejects it; rejecting
+  needs a reason, and the student is notified either way. Only that one date is affected: unlike a slot change
+  (Req 40–48) the regular schedule never changes.
+- Demo data: after `npm run seed:all`, run `npm run seed:sprint3-4-5` (opts in 9 of the 10 advising students and
+  creates one pending conflict request with a PDF proof). Tests: `npm run test:sprint3-4-5` (`studyPartners.api` (6),
+  `conflictRules.unit` (6), `conflictRequests.api` (10)).
+
 ---
 
 ## Code examples
@@ -406,6 +424,11 @@ set by `POST /api/auth/login`, or `Authorization: Bearer <token>`. Roles are che
 | GET | `/api/schedule-activity` / `/api/schedule-activity/export` | Coordinator, Admin | Process and reopen history, filterable, as CSV (Req 123–126) |
 | GET | `/api/extra-hours-finance/records` / `…/records/export` | Coordinator, Admin | Financial records with search, filters and CSV export (Req 98–101, 127) |
 | POST | `/api/extra-hours-finance/records/:recordId/reverse` | Coordinator, Admin | `{ reason }` refunds a paid charge to the wallet or cancels a deferred charge, once (Req 102) |
+| GET / PUT | `/api/study-partners/me` | Advising student | Own visibility `{ visible, note }` and current courses (Sprint 3, Feature 4) |
+| GET | `/api/study-partners?course=` | Advising student (visible) | Other visible advising students, most shared courses first (Sprint 3, Feature 4) |
+| GET | `/api/conflict-requests/alternatives?slot_id=&date=` | Student | Other groups that week that do not clash (Sprint 3, Feature 5) |
+| POST | `/api/conflict-requests` | Student | One-time conflict request for one class on one date, with the proof file (Sprint 3, Feature 5) |
+| GET / POST | `/api/conflict-requests`, `/api/conflict-requests/:id/decision` | Advisor (own students), Coordinator | List and `{ decision: APPROVE \| REJECT, note }` (Sprint 3, Feature 5) |
 
 Example:
 

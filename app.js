@@ -27,6 +27,8 @@ function createApp({ secret = process.env.JWT_SECRET, origin = process.env.APP_O
   app.use('/api/templates', express.json({ limit: '200kb' }), require('./routes/templateRoutes'));
   // Sprint 3, Feature 4: Study-Partner Finder for advising students.
   app.use('/api/study-partners', express.json({ limit: '8kb' }), require('./routes/studyPartnerRoutes'));
+  // Sprint 3, Feature 5: one-time conflict requests. 3 MB so the proof file (up to 2 MB, sent as base64) fits.
+  app.use('/api/conflict-requests', express.json({ limit: '3mb' }), require('./routes/conflictRequestRoutes'));
   app.use(express.json({ limit: '8kb' }));
   // Person 3 (Req 59, 60, 63-70): advising and mandatory-course workflows.
 app.use('/api/advising', require('./routes/advisingRoutes'));

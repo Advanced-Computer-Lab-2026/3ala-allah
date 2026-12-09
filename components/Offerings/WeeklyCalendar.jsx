@@ -44,6 +44,9 @@ export default function WeeklyCalendar({
   labelBy = 'course',
   offLabel = 'day off',
   emptyText = 'Nothing scheduled yet',
+  // Optional (Sprint 3, Feature 5): makes every class clickable; called with the slot. `selectedId` outlines one class.
+  onSlotClick = null,
+  selectedId = null,
 }) {
   const starts = slots.map((s) => toMinutes(s.start_time)).filter((n) => n != null);
   const ends = slots.map((s) => toMinutes(s.end_time)).filter((n) => n != null);
@@ -97,8 +100,18 @@ export default function WeeklyCalendar({
                       height: `${Math.max(bottom - top - 2, 20)}px`,
                       left: `${(lane / lanes) * 100}%`,
                       width: `calc(${100 / lanes}% - 3px)`,
+                      ...(onSlotClick ? { cursor: 'pointer' } : {}),
+                      ...(selectedId && selectedId === (slot.slot_id || slot._id)
+                        ? { outline: '3px solid var(--primary-600)', outlineOffset: '1px', zIndex: 2 } : {}),
                     }}
                     title={`${slot.course_code} · ${TYPE_LABEL[slot.type]} ${slot.group_number}\n${DAY_LABEL[day]} ${slot.start_time}-${slot.end_time} · ${slot.room}`}
+                    {...(onSlotClick ? {
+                      role: 'button',
+                      tabIndex: 0,
+                      onClick: () => onSlotClick(slot),
+                      onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSlotClick(slot); } },
+                      'aria-pressed': selectedId === (slot.slot_id || slot._id),
+                    } : {})}
                   >
                     <b>{headline}</b>
                     <i>{detail}</i>
