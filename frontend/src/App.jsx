@@ -8,6 +8,7 @@ import Login from './pages/Login';
 import { AdvisorsPage, MyAdvisingPage } from './pages/AdvisingPages';
 import { AdvisorDirectoryPage, StudentDirectoryPage } from './pages/StaffPages';
 import { MyRecordPage, MySchedulePage, SwapGroupsPage, WalletPage } from './pages/StudentPages';
+import GradeCalculatorPage from './pages/GradeCalculatorPage';
 import { FinancialRecordsPage, MyPaymentsPage } from './pages/FinancePages';
 import { AdvisorExtraHoursPage, CoordinatorExtraHoursPage, SandboxGatewayPage, StudentExtraHoursPage } from './pages/ExtraHoursPages';
 import { AdvisorExitExamsPage, ExitExamReviewPage } from './pages/GraduationPages';
@@ -88,6 +89,7 @@ function pagesFor(user) {
       return user.studentType === 'ADVISING'
         ? [...common,
           { path: '/schedule', label: 'My schedule', element: <MySchedulePage /> },
+          { path: '/grade-calculator', label: 'Grade calculator', element: <GradeCalculatorPage /> },
           { path: '/record', label: 'Academic record', element: <MyRecordPage /> },
           { path: '/my-advising', label: 'My advising', element: <MyAdvisingPage /> },
           { path: '/graduation', label: 'Graduation plan', element: <StudentGraduationPage /> },
@@ -99,6 +101,7 @@ function pagesFor(user) {
         ]
         : [...common,
           { path: '/schedule', label: 'My schedule', element: <MySchedulePage /> },
+          { path: '/grade-calculator', label: 'Grade calculator', element: <GradeCalculatorPage /> },
           { path: '/swap-groups', label: 'Swap groups', element: <SwapGroupsPage /> },
         ];
   }
