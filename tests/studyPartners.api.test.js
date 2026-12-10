@@ -23,7 +23,7 @@ const get = (url, user) => request(app).get(url).set(auth(user));
 const put = (url, user, body) => request(app).put(url).set(auth(user)).send(body);
 
 let mongo; let term; let offerings;
-let mona; let karim; let laila; let hidden; let draftOnly; let deactivated; let normal; let advisor;
+let mona; let karim; let laila; let yara; let hidden; let draftOnly; let deactivated; let normal; let advisor;
 
 const id = () => require('crypto').randomUUID();
 let n = 0;
@@ -64,6 +64,7 @@ test.before(async () => {
   mona = await makeStudent('Mona Advising', 'ADVISING');
   karim = await makeStudent('Karim Advising', 'ADVISING');
   laila = await makeStudent('Laila Advising', 'ADVISING');
+  yara = await makeStudent('Yara Advising', 'ADVISING');
   hidden = await makeStudent('Hidden Advising', 'ADVISING');
   draftOnly = await makeStudent('Draft Advising', 'ADVISING');
   deactivated = await makeStudent('Gone Advising', 'ADVISING', { account_status: 'DEACTIVATED' });
@@ -73,12 +74,14 @@ test.before(async () => {
   await scheduleFor(mona, ['CSEN 401', 'CSEN 402', 'MATH 203']);
   await scheduleFor(karim, ['CSEN 401', 'CSEN 402']); // shares two courses with Mona
   await scheduleFor(laila, ['DMET 501', 'MATH 203']); // shares one
+  await scheduleFor(yara, ['CSEN 401', 'DMET 501']); // shares CSEN 401, but her project is in DMET 501, which Mona does not take
   await scheduleFor(hidden, ['CSEN 401']);
   await scheduleFor(draftOnly, ['CSEN 401'], false); // draft not visible to the student yet: no courses shown
   await scheduleFor(deactivated, ['CSEN 401']);
 
-  for (const s of [karim, laila, draftOnly, deactivated]) await StudyPartnerSetting.create({ _id: s._id, visible: true });
-  await StudyPartnerSetting.create({ _id: hidden._id, visible: false });
+  const listings = [[karim, 'CSEN 402'], [laila, 'MATH 203'], [yara, 'DMET 501'], [draftOnly, 'CSEN 401'], [deactivated, 'CSEN 401']];
+  for (const [s, code] of listings) await StudyPartnerSetting.create({ _id: s._id, visible: true, course_code: code });
+  await StudyPartnerSetting.create({ _id: hidden._id, visible: false, course_code: 'CSEN 401' });
 });
 
 test.after(async () => {
@@ -104,30 +107,62 @@ test('visibility is off by default and the list is hidden until the student opts
 test('settings are validated', async () => {
   await put('/api/study-partners/me', mona, {}).expect(400);
   await put('/api/study-partners/me', mona, { visible: 'yes' }).expect(400);
-  await put('/api/study-partners/me', mona, { visible: true, note: 'x'.repeat(201) }).expect(400);
+  await put('/api/study-partners/me', mona, { visible: true, course_code: 'CSEN 401', note: 'x'.repeat(201) }).expect(400);
   assert.equal(await StudyPartnerSetting.countDocuments({ _id: mona._id }), 0); // nothing was saved
 });
 
+test('turning visibility on needs the course the project is in, from the student\'s own current courses', async () => {
+  let res = await put('/api/study-partners/me', mona, { visible: true }).expect(400);
+  assert.match(res.body.errors.course_code, /Choose the course/);
+  res = await put('/api/study-partners/me', mona, { visible: true, course_code: 'DMET 501' }).expect(400); // not in her schedule
+  assert.match(res.body.errors.course_code, /courses you are taking/);
+  await put('/api/study-partners/me', mona, { visible: true, course_code: 'NOPE 999' }).expect(400);
+  await put('/api/study-partners/me', mona, { visible: true, course_code: 401 }).expect(400);
+  // A student whose schedule is not visible yet has no course to choose.
+  await put('/api/study-partners/me', draftOnly, { visible: true, course_code: 'CSEN 401' }).expect(400);
+  assert.equal(await StudyPartnerSetting.countDocuments({ _id: mona._id }), 0);
+  // Hiding needs no course.
+  await put('/api/study-partners/me', hidden, { visible: false }).expect(200);
+});
+
 test('after opting in, the student sees visible, active advising students, most shared courses first', async () => {
-  const saved = await put('/api/study-partners/me', mona, { visible: true, note: '  Looking for a CSEN 401 group  ' }).expect(200);
-  assert.deepEqual(saved.body, { visible: true, note: 'Looking for a CSEN 401 group' });
-  assert.equal((await StudyPartnerSetting.findById(mona._id).lean()).visible, true); // stored in the database
+  const saved = await put('/api/study-partners/me', mona, { visible: true, course_code: ' csen 401 ', note: '  Looking for a CSEN 401 group  ' }).expect(200);
+  assert.deepEqual(saved.body, { visible: true, course_code: 'CSEN 401', note: 'Looking for a CSEN 401 group' });
+  const stored = await StudyPartnerSetting.findById(mona._id).lean(); // stored in the database
+  assert.equal(stored.visible, true);
+  assert.equal(stored.course_code, 'CSEN 401');
 
   const res = await get('/api/study-partners', mona).expect(200);
   const names = res.body.partners.map((p) => p.full_name);
-  // Karim (2 shared) before Laila (1 shared) before Draft (0 shared). Hidden, deactivated, normal and Mona herself never appear.
-  assert.deepEqual(names, ['Karim Advising', 'Laila Advising', 'Draft Advising']);
+  // Karim (2 shared) before Laila (1 shared). Yara's project is in DMET 501, which Mona does not take, so she is not
+  // listed even though they share CSEN 401. Draft's schedule is not visible yet, so his CSEN 401 listing is not shown.
+  // Hidden, deactivated, normal and Mona herself never appear.
+  assert.deepEqual(names, ['Karim Advising', 'Laila Advising']);
   const karimRow = res.body.partners[0];
+  assert.deepEqual(karimRow.project_course, { course_code: 'CSEN 402', course_name: 'Course CSEN 402' });
   assert.deepEqual(karimRow.shared_courses.sort(), ['CSEN 401', 'CSEN 402']);
   assert.equal(karimRow.guc_email, 'karim.advising@student.guc.edu.eg');
   assert.match(karimRow.guc_student_id, /^55-/);
-  assert.deepEqual(res.body.partners[2].courses, []); // a draft the student cannot see yet is not shown to others either
+  assert.equal(res.body.partners[1].project_course.course_code, 'MATH 203');
 });
 
-test('the list can be filtered by one course', async () => {
+test('a listing is shown only to students taking its course', async () => {
+  // Yara takes CSEN 401, so she sees Mona's CSEN 401 listing, but not Karim's (CSEN 402) or Laila's (MATH 203).
+  const res = await get('/api/study-partners', yara).expect(200);
+  assert.deepEqual(res.body.partners.map((p) => p.full_name), ['Mona Advising']);
+  assert.equal(res.body.partners[0].project_course.course_code, 'CSEN 401');
+  // Filtering by a course the student does not take shows nobody.
+  const other = await get('/api/study-partners?course=CSEN%20402', yara).expect(200);
+  assert.deepEqual(other.body.partners, []);
+});
+
+test('the list can be filtered by one project course', async () => {
   const res = await get('/api/study-partners?course=math%20203', mona).expect(200);
   assert.equal(res.body.course, 'MATH 203');
   assert.deepEqual(res.body.partners.map((p) => p.full_name), ['Laila Advising']);
+  // Karim takes CSEN 401 too, but his project is in CSEN 402.
+  const csen401 = await get('/api/study-partners?course=CSEN%20401', mona).expect(200);
+  assert.deepEqual(csen401.body.partners, []);
 });
 
 test('a student who hides themselves disappears from the list and loses access to it', async () => {
