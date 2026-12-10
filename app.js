@@ -49,6 +49,7 @@ app.use('/api/advising', require('./routes/advisingRoutes'));
   // Person 2 (Req 4, 5, 10): own profile, in-app notifications, administrator account status.
   app.use('/api/users', require('./routes/profileRoutes'));
   app.use('/api/notifications', require('./routes/notificationRoutes'));
+  app.use('/api/grade-calculator', require('./routes/gradeCalculatorRoutes'));
   app.use('/api/admin', require('./routes/adminRoutes'));
   // Person 7 (Req 31-34, 49, 89): weekly schedule, registered courses and credits, swap groups, export, wallet.
   app.use('/api/semester-standings', require('./routes/semesterStandingRoutes'));
