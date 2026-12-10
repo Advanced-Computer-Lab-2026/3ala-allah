@@ -4,6 +4,7 @@
 //   Req 79 validation issues                            Req 80 mark Ready for Student Review
 // Slot assignment (Req 75-78) is Person 5's part: the "Slots" button of a course opens DraftSlotPicker.jsx.
 // Processing and reopening (Req 81-82, Person 5) are the "Process and reopen" card, DraftProcessCard.jsx.
+// Sprint 3, Feature 1: the "AI schedule builder" card (AiScheduleBuilder.jsx) builds the draft from the student's wishes.
 import { useRef, useCallback, useEffect, useState } from 'react';
 import WeeklyCalendar from '../../../components/Offerings/WeeklyCalendar';
 import '../../../components/Offerings/offerings.css';
@@ -11,6 +12,7 @@ import api, { errorMessage } from '../api/api';
 import { Alert, Badge, Button, Card, ErrorText, Loading, Muted, StatusBadge, Table, fmtDateTime, inputClass, useApi } from '../ui';
 import { DraftSlotPicker } from './DraftSlotPicker';
 import { DraftProcessCard } from './DraftProcessCard';
+import { AiScheduleBuilder } from './AiScheduleBuilder';
 
 const BASE = '/draft-schedules';
 const TYPE = { LECTURE: 'Lecture', TUTORIAL: 'Tutorial', LAB: 'Lab' };
@@ -249,6 +251,8 @@ export function DraftSchedulePanel({ studentRef, onStatusChange }) {
             ) },
           ]} />
       </Card>
+
+      {d.editable && <AiScheduleBuilder studentRef={studentRef} termId={tid} version={d.version} onApplied={applyFromAdd} />}
 
       {slotsFor && d.courses.some((c) => c.course_code === slotsFor) && (
         <DraftSlotPicker key={slotsFor} studentRef={studentRef} termId={tid} courseCode={slotsFor} version={d.version}

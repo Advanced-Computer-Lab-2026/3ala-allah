@@ -15,6 +15,7 @@ async function start() {
     './models/CourseOffering', './models/ScheduleTemplate', './models/GroupAssignment', './models/Wallet',
   ].map(p => require(p).init()));
   require('./services/advisingReminders').startAdvisingReminders();
+  require('./services/studyCoach').startStudyReminders(); // Sprint 3, Feature 2: weekly study-plan reminders
   app.listen(port, () => console.log(`Authentication running at ${app.locals.auth.origin}`));
 }
 

@@ -45,7 +45,7 @@ hand, so everyone sees the same truth.
 
 ## Build status
 
-- **Tests:** 484 automated tests pass (`npm test`, Node's built-in test runner against an in-memory MongoDB).
+- **Tests:** 510 automated tests pass (`npm test`, Node's built-in test runner against an in-memory MongoDB).
 - **Sprint 1 and Sprint 2** functional requirements (Req 1–128) are implemented. Run `npm run seed:all` to get a
   demo database where every workflow status, request type and queue has data.
 - There is **no CI pipeline** yet. Tests are run locally before merging.
@@ -365,6 +365,53 @@ For development with hot reload, run the API with `npm run dev`, and the fronten
 npm --prefix frontend run dev
 ```
 
+**5. (Optional) Turn on the AI features (Sprint 3).** The AI Schedule Builder (an advising student's "Draft schedule"
+tab) and the AI Study Coach (the advising student's "Study coach" page, and the "Study coach" tab staff see) use
+Gemma 4 running on your own computer through LM Studio. No API key is needed, nothing goes over the internet once the
+model is downloaded, and no student data leaves the machine. Only the computer that runs the app needs the model;
+people who just open the app in a browser need nothing extra.
+
+1. Install [LM Studio](https://lmstudio.ai) and open it once. This also installs the `lms` command-line tool.
+2. Download the model (about 7 GB): search for `google/gemma-4-12b` in LM Studio's model search, or run
+   `lms get google/gemma-4-12b` (check `lms --help` if your version names the command differently).
+3. Start the local server and load the model:
+
+   ```bash
+   lms server start
+   ```
+
+   ```bash
+   lms load google/gemma-4-12b
+   ```
+
+   `lms server start` prints the port. It is usually 1234, but LM Studio picks another one (such as 1235) when 1234
+   is taken.
+4. Add these lines to `.env`, with your port:
+
+   ```
+   AI_BASE_URL=http://127.0.0.1:1234/v1
+   AI_MODEL=google/gemma-4-12b
+   ```
+
+5. Run the app as usual (`npm start`). When the model is reachable, the builder card and the Study coach page show a
+   purple "google/gemma-4-12b · on this computer" badge.
+
+Good to know:
+
+- **Hardware:** the 12B model needs about 7 GB of free memory. On a slower laptop it works, just more slowly. As a
+  guide, understanding the wishes takes about 8 seconds, and a study plan or a chat answer 20-40 seconds.
+- **Warm-up:** the first request after the model is loaded can stall, so try each feature once before a demo.
+- **Without the model nothing breaks:** the Advisor sets the builder's wishes with checkboxes, a built-in explanation
+  replaces the AI one, and the coach gives built-in study plans (only its chat needs the model). Set
+  `AI_ENABLED=false` to switch the AI off on purpose. `AI_TIMEOUT_MS` (default 45000) is the time limit for the short
+  AI requests.
+- **Other model servers:** any server with an OpenAI-compatible API should work, for example Ollama with
+  `AI_BASE_URL=http://127.0.0.1:11434/v1`, but only LM Studio has been tested. The app asks for JSON-schema answers
+  and turns Gemma's "thinking" off (`reasoning_effort: "none"`); a server that ignores this answers much more slowly
+  and may hit the time limit.
+- **Reminders:** the coach sends each student one in-app reminder per study week for every plan with tasks left
+  (an hourly job started by `server.js`).
+
 ---
 
 ## API reference
@@ -442,7 +489,7 @@ curl -b cookies.txt "http://localhost:5050/api/students?studentType=ADVISING&wor
 
 ## Tests
 
-The project has **484 automated tests in 40 files** (Node's `node:test`). API tests run the real Express app with
+The project has **510 automated tests in 43 files** (Node's `node:test`). API tests run the real Express app with
 `supertest` against a throwaway MongoDB replica set from `mongodb-memory-server`, so nothing touches your database.
 External services (Google, SMTP) are replaced by fakes.
 
@@ -458,9 +505,10 @@ npm run test:offerings                           # a group (also: test:catalogue
 | Advising rules, drafts, processing (Req 59–82) | `advisingRules.unit` (29), `draftSchedules.api` (9), `draftSlots.api` (7), `draftProcessing.api` (7), `draftScheduleRules.unit` (7) |
 | Slot changes, swaps, schedules (Req 31–48) | `slotChangeRequests.api` (28), `schedule.api` (15), `slotChangeFlow.api` (4) |
 | Extra hours and finance (Req 83–102, 127) | `extraHours.api` (23), `extraHours.rules.unit` (11), `extraHoursFinance.api` (16), `wallet.api` (8) |
-| Records, graduation, exit exams (Req 54–56, 103–115) | `records.api` (19), `academicHistory.unit` (16), `graduationPlans.api` (18), `graduationRules.unit` (9), `exitExams.api` (14) |
-| Auth, users, advisors, catalogue (Req 1–21, 128) | `auth` (15), `advisors.api` (17), `students` (11), `catalogue.unit` (13), `catalogue.api` (10), … |
+| Records, graduation, exit exams (Req 54–56, 103–115) | `records.api` (19), `academicHistory.unit` (16), `graduationPlans.api` (18), `graduationRules.unit` (9), `exitExams.api` (15) |
+| Auth, users, advisors, catalogue (Req 1–21, 128) | `auth` (15), `advisors.api` (17), `students` (11), `catalogue.unit` (13), `catalogue.api` (11), … |
 | Calendar sync (Req 116) | `calendar` (17) |
+| AI Schedule Builder and Study Coach (Sprint 3) | `scheduleBuilderRules.unit` (7), `scheduleBuilder.api` (6), `studyCoachRules.unit` (6), `studyCoach.api` (5) |
 
 **Example tests**
 

@@ -72,6 +72,8 @@ app.use('/api/advising', require('./routes/advisingRoutes'));
   // Req 122: the Coordinator's pending-work dashboard.
   app.use('/api/dashboard', require('./routes/dashboardRoutes'));
   app.use('/api/schedule-activity', require('./routes/scheduleActivityRoutes'));
+  // Sprint 3, Feature 2: the AI Study Coach for advising students.
+  app.use('/api/study-coach', require('./routes/studyCoachRoutes'));
   // The React app (frontend/, built by `npm run build:frontend`) is the site at "/". The older
   // public/ pages stay available under their own names (e.g. /offerings.html).
   const frontendDist = path.join(__dirname, 'frontend', 'dist');
