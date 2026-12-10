@@ -1,6 +1,7 @@
 // Demo data for Sprint 3, Features 4 and 5. Run after `npm run seed:all`:   npm run seed:sprint3-4-5
-//   Feature 4: every seeded advising student except one opts in to the Study-Partner Finder (one stays hidden to
-//              show that it is opt-in), some with a short note.
+//   Feature 4: every seeded advising student with visible courses, except one, opts in to the Study-Partner Finder
+//              (one stays hidden to show that it is opt-in) for a project in one of their current courses (the one
+//              most of them share, so listings overlap), some with a short note.
 //   Feature 5: one pending one-time conflict request from a normal student, with a small PDF as proof, so the
 //              Coordinator's "Class conflicts" page has something to review.
 // Safe to run again: it replaces only its own data.
@@ -11,6 +12,7 @@ const AcademicTerm = require('../models/AcademicTerm');
 const StudyPartnerSetting = require('../models/StudyPartnerSetting');
 const ConflictRequest = require('../models/ConflictRequest');
 const { loadSchedule } = require('../services/scheduleService');
+const { currentCourses } = require('../controllers/studyPartnerController');
 const { checkSessionDate, todayInCairo } = require('../services/conflictRules');
 
 const NOTES = ['Looking for a project group', 'Happy to study together before the midterms', '', 'Need a partner for the lab project', ''];
@@ -46,12 +48,22 @@ function nextSessionDate(slot, term) {
 
 async function seedStudyPartners() {
   const advising = await StudentProfile.find({ student_type: 'ADVISING' }).sort({ guc_student_id: 1 }).lean();
+  const codesOf = new Map();
+  const popularity = new Map();
+  for (const p of advising) {
+    const codes = (await currentCourses(p._id)).map((c) => c.course_code);
+    codesOf.set(p._id, codes);
+    for (const code of codes) popularity.set(code, (popularity.get(code) || 0) + 1);
+  }
   await StudyPartnerSetting.deleteMany({});
-  await StudyPartnerSetting.insertMany(advising.map((p, i) => ({
-    // The first one (a final-year student) stays hidden, to show that it is opt-in.
-    _id: p._id, visible: i !== 0, note: NOTES[i % NOTES.length],
-  })));
-  console.log(`Study partners: ${advising.length - 1} of ${advising.length} advising students are visible.`);
+  await StudyPartnerSetting.insertMany(advising.map((p, i) => {
+    const codes = [...codesOf.get(p._id)].sort((a, b) => popularity.get(b) - popularity.get(a) || a.localeCompare(b));
+    // The first one (a final-year student) stays hidden, to show that it is opt-in. A student whose schedule is
+    // not visible yet has no course to look for partners in, so stays hidden too.
+    return { _id: p._id, visible: i !== 0 && codes.length > 0, course_code: codes[0] ?? null, note: NOTES[i % NOTES.length] };
+  }));
+  const visible = advising.filter((p, i) => i !== 0 && codesOf.get(p._id).length > 0).length;
+  console.log(`Study partners: ${visible} of ${advising.length} advising students are looking for a project partner.`);
 }
 
 async function seedConflictRequest() {
